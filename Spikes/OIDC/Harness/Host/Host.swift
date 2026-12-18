@@ -30,8 +30,7 @@ final class PilotModel: ObservableObject {
     @Published private(set) var local = false
     @Published private(set) var profile = ""
     @Published private(set) var configured = false
-    private var pilot: Pilot?
-    private var provider: ECardOIDCBridge?
+    private var provider: USPAuthClient?
     let presenter = UIViewController()
 
     init() {
@@ -39,12 +38,12 @@ final class PilotModel: ObservableObject {
         do {
             let settings = try JSONDecoder().decode(PilotSettings.self, from: Data(contentsOf: file))
             try settings.validate()
-            let pilot = try Pilot(issuer: settings.issuer, client: settings.clientID,
-                                  redirect: PilotSettings.loginURL, api: settings.protectedGET)
-            self.pilot = pilot
-            provider = ECardOIDCBridge(session: pilot, scopes: settings.additionalScopes,
-                mapping: ProfileClaims(number: settings.numberClaim, affiliations: settings.affiliationsClaim))
-            local = pilot.hasLocalSession
+            let client = try USPAuthClient(issuer: settings.issuer, client: settings.clientID,
+                redirect: PilotSettings.loginURL, protectedGET: settings.protectedGET,
+                scopes: settings.additionalScopes, numberClaim: settings.numberClaim,
+                affiliationsClaim: settings.affiliationsClaim)
+            provider = client
+            local = client.hasLocalSession
             configured = true
             status = local ? "Sessão restaurada. Verifique o acesso." : "Pronto para entrar"
         } catch {
@@ -55,9 +54,9 @@ final class PilotModel: ObservableObject {
     func resume(_ url: URL) { _ = provider?.resume(url) }
 
     func verify(_ policy: LoginPolicy) async {
-        guard !busy, let provider, let pilot else { return }
+        guard !busy, let provider else { return }
         busy = true
-        defer { busy = false; local = pilot.hasLocalSession }
+        defer { busy = false; local = provider.hasLocalSession }
         profile = ""
         status = "Verificando acesso…"
         do {
@@ -74,21 +73,20 @@ final class PilotModel: ObservableObject {
     enum Exit { case local, revoke, shared }
 
     func logout(_ option: Exit) async {
-        guard !busy, let pilot, let provider else { return }
+        guard !busy, let provider else { return }
         busy = true
-        defer { busy = false; local = pilot.hasLocalSession }
+        defer { busy = false; local = provider.hasLocalSession }
         profile = ""
-        provider.invalidate()
         do {
             switch option {
             case .local:
                 try provider.logoutLocally()
                 status = "Sessão local encerrada"
             case .revoke:
-                try await pilot.revokeAndLogout()
+                try await provider.revokeAndLogout()
                 status = "Revogação confirmada"
             case .shared:
-                let result = try await pilot.logoutIncludingSSO(from: presenter,
+                let result = try await provider.logoutIncludingSSO(from: presenter,
                     postLogoutRedirect: PilotSettings.logoutURL)
                 let app = result.application == .completed ? "Revogação confirmada" : "Verifique a saída do app"
                 status = app + " · SSO: " + String(describing: result.browser)

@@ -1,6 +1,6 @@
 # USPOIDCKit e host OIDC para iOS 15+
 
-Produto experimental do [pacote principal](../../Package.swift) para homologação. O produto USPAuthKit continua usando OAuth1. O host iOS deve vincular USPOIDCKit, importar USPOIDCKit e manter uma instância de Pilot por configuração, no MainActor. Configure o redirect no app e no client público do realm. Use issuer e URL base da API de teste HTTPS definidos pela equipe, sem valores vindos de links externos.
+Produto experimental do [pacote principal](../../Package.swift) para homologação. O produto USPAuthKit continua usando OAuth1. O host iOS deve vincular USPOIDCKit, importar USPOIDCKit e manter uma instância de USPAuthClient por configuração no MainActor. Para a API Swift de baixo nível, use Pilot diretamente como nos exemplos abaixo. Configure o redirect no app e no client público do realm. Use issuer e URL base da API de teste HTTPS definidos pela equipe, sem valores vindos de links externos.
 
 ```swift
 let pilot = try Pilot(issuer: issuer, client: clientID, redirect: redirectURL, api: readOnlyEndpoint)
@@ -89,7 +89,7 @@ Para desvincular a instalação antes de revogar, aguarde `try await pilot.revok
 
 O [guia de migração](../../docs/integration/oidc-migration.md) descreve a preparação dos consumidores. O [roteiro do e-Card](../../docs/iterations/22-oidc-migration/ecard.md) contém os redirects atuais, a configuração local, a ponte Objective-C e a verificação com os headers do app. A tela do host exige uma leitura protegida e número USP explícito. Não emite cartões. Sem Pilot.local.json, não inicia login.
 
-O adapter Swift do Cardápio permanece como referência de compatibilidade da iteração 21. O host ativo usa ECardOIDCBridge.
+O adapter Swift do Cardápio permanece como referência de compatibilidade da iteração 21. O host ativo usa USPAuthClient do USPOIDCKit.
 
 ## Verificação
 

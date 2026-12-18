@@ -23,8 +23,8 @@ rg -n 'USPAuthService|wsuserid|currentWSUserId|userData|oauthToken|startWithToke
 ## 2. Isolar a variante de homologação
 
 - Use Swift tools 6.1 e iOS 15+. No Xcode, selecione a branch `feature/oidc` de `https://github.com/STI-USP/USPMobileKit.git` ou um checkout local da [raiz](../../Package.swift). Adicione o produto `USPOIDCKit` ao target de homologação. Para migrar do spike, remova a referência local a Spikes/OIDC e troque `import OIDCSpike` por `import USPOIDCKit`. O manifesto fixa AppAuth 3.1.0. Vincule USPAuthKit diretamente se consumir seus modelos. Evite resolver a raiz local e uma cópia remota do mesmo módulo no mesmo grafo.
-- Mantenha uma instância de Pilot no MainActor por configuração. Escolha o fluxo antes de iniciar a sessão. Não rode dois registradores de push para a mesma instalação nem troque automaticamente para OAuth1 após erro.
-- Registre redirects no provedor e na variante. Encaminhe URLs recebidas pela cena, inclusive na abertura por link, para pilot.resume. Se retornar false, preserve o roteamento dos outros recursos. Não registre URLs de retorno nem requisições de saída.
+- Mantenha uma instância de USPAuthClient ou de Pilot no MainActor por configuração. Escolha o fluxo antes de iniciar a sessão. Não rode dois registradores de push para a mesma instalação nem troque automaticamente para OAuth1 após erro.
+- Registre redirects no provedor e na variante. Encaminhe URLs recebidas pela cena, inclusive na abertura por link, para o método resume da instância. Se retornar false, preserve o roteamento dos outros recursos. Não registre URLs de retorno nem requisições de saída.
 - O aplicativo é client público. Não inclua client secret. O acesso exige nova autorização do usuário na migração. Credenciais antigas não são convertidas. O navegador pode aproveitar SSO existente.
 
 ## 3. Trocar o fluxo de sessão
@@ -39,24 +39,30 @@ rg -n 'USPAuthService|wsuserid|currentWSUserId|userData|oauthToken|startWithToke
 | updateNotificationToken | registerDevice após login, restauração e rotação de FCM | Um único registrador, nova associação na troca de conta e desativação testada |
 | logout | Escolher saída local, revogação do app ou saída compartilhada | Limpar dados da conta e descartar respostas tardias em todos os caminhos |
 
-Exemplo de leitura para um app Swift sem push. O chamador mantém o piloto e fornece um GET protegido completo como api. Os nomes das claims e scopes devem corresponder ao realm. A função retorna somente dados de apresentação.
+O [USPAuthClient](../../Sources/USPOIDCKit/USPAuthClient.swift) é a entrada do piloto e-Card em Swift e Objective-C. Crie uma instância com o GET protegido completo e retenha-a no coordenador. Os nomes das claims e os escopos devem corresponder ao realm. A cada verificação, o cliente restaura ou inicia a sessão conforme necessário e exige sucesso no GET e número USP explícito.
 
 ```swift
 import UIKit
 import USPOIDCKit
 
 @MainActor
-func verifyAccess(pilot: Pilot, presenter: UIViewController,
-                  scopes: [String], claims: ProfileClaims) async throws -> InstitutionalIdentity {
-    if !pilot.hasLocalSession {
-        try await pilot.login(from: presenter, additionalScopes: scopes)
-    }
-    _ = try await pilot.read()
-    return try pilot.identity(mapping: claims)
+func verifyAccess(client: USPAuthClient, presenter: UIViewController) async throws -> USPVerifiedIdentity {
+    try await client.verify(from: presenter)
 }
 ```
 
-No e-Card, use a [ponte Objective-C do host](../../Spikes/OIDC/Harness/Host/ECardOIDCBridge.swift) como referência de composição. O [exemplo compilável](../../Spikes/OIDC/Harness/check-ecard.sh) verifica a assinatura do inicializador, o retorno à cena, o completion e o logout local. O adapter recusa número USP ausente. Os dados do cartão exigem uma etapa de domínio própria.
+Em Objective-C, use `@import USPOIDCKit;` no target consumidor. O [exemplo compilável](../../Spikes/OIDC/Harness/check-ecard.sh) inclui o inicializador, callback de cena e seletores de saída. Chame na thread principal. O completion de verificação recebe identidade ou erro.
+
+```objc
+[client ensureIdentityFromViewController:presenter completion:^(USPVerifiedIdentity *identity, NSError *error) {
+    if (error || !identity) return;
+    // Atualize a apresentação da conta. A carteira exige autorização própria.
+}];
+```
+
+A projeção contém nome, número USP e quantidade de vínculos. O corpo do GET é descartado. Os erros dos completions usam o domínio USPAuthClient, código 1 para verificação e 2 para saída. Na saída compartilhada, examine os dois indicadores mesmo quando o erro for nulo. O primeiro confirma a conclusão da saída do app e o segundo indica retorno do navegador. O retorno sozinho não confirma o fim do SSO. Se a limpeza local falhar, repita logoutLocally antes de verificar novamente.
+
+Para requisições personalizadas, perfil completo ou registro de dispositivo em Swift, use a API Pilot diretamente. Evite criar dois clientes para a mesma configuração.
 
 ## 4. Migrar chamadas, cache e notificações
 

@@ -30,7 +30,7 @@ xcodebuild -project OIDCHarness.xcodeproj -scheme OIDCHarness \
 ./check-ecard.sh "$consumer" "$derived"
 ```
 
-Ajuste o destino para um simulador instalado. O script usa o header gerado Host-Swift.h, o SDK do simulador, o alvo iOS 17.6 e os arquivos reais UserServiceType.h e ContainerViewModel.h. Verifica sintaxe e seletores com clang -fsyntax-only. Não compila o app inteiro e não afirma conformidade com UserServiceType, que ainda exige token.
+Ajuste o destino para um simulador instalado. O script usa o módulo gerado USPOIDCKit, o SDK do simulador, o alvo iOS 17.6 e os arquivos reais UserServiceType.h e ContainerViewModel.h. Verifica sintaxe e seletores com clang -fsyntax-only. Não compila o app inteiro e não afirma conformidade com UserServiceType, que ainda exige token.
 
 ## Verificar o fluxo em HML
 
@@ -54,6 +54,6 @@ Inspeção estática do checkout `../e-Card`, branch feature/totp em 9d3fa826. O
 
 ## Fronteira Objective-C
 
-A [ponte experimental](../../../Spikes/OIDC/Harness/Host/ECardOIDCBridge.swift) pertence ao host. O [exemplo compilável](../../../Spikes/OIDC/Harness/check-ecard.sh) mostra os seletores. Criar na thread principal e reter por configuração. A conclusão devolve ECardOIDCIdentity ou erro sanitizado. A ponte usada isoladamente oferece saída local. O host Swift coordena também revogação e SSO pelo mesmo Pilot. Não usar um segundo Pilot para contornar a ponte.
+Desde a iteração 24, a [API compartilhada](../../../Sources/USPOIDCKit/USPAuthClient.swift) pertence ao USPOIDCKit. O [exemplo compilável](../../../Spikes/OIDC/Harness/check-ecard.sh) importa o módulo com os headers reais do consumidor. Crie USPAuthClient na thread principal e retenha uma instância por configuração para verificação, callback e as três modalidades de saída. A conclusão entrega USPVerifiedIdentity ou erro sanitizado. Veja o [guia de integração](../../integration/oidc-migration.md).
 
 A homologação real exige contratos do [Keycloak](https://linear.app/sti-mobile/issue/STI-244) e do [backend](https://linear.app/sti-mobile/issue/STI-245). Para expansão, preencher a [ficha por aplicativo](../../integration/oidc-app-checklist.md).

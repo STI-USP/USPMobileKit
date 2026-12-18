@@ -1,9 +1,9 @@
 import XCTest
 import UIKit
-import USPOIDCKit
+@testable import USPOIDCKit
 @testable import Host
 
-@MainActor private final class WalletDouble: ECardSession {
+@MainActor private final class WalletDouble: IdentitySession {
     var hasLocalSession = false
     var logins = 0
     var reads = 0
@@ -24,11 +24,19 @@ import USPOIDCKit
         return Data()
     }
 
-    func presentation(_ mapping: ProfileClaims) throws -> ECardOIDCIdentity {
-        try ECardOIDCIdentity(name: "Exemplo", number: number, affiliations: 2)
+    func presentation(_ mapping: ProfileClaims) throws -> USPVerifiedIdentity {
+        try USPVerifiedIdentity(name: "Exemplo", number: number, affiliations: 2)
     }
 
     func resume(_ url: URL) -> Bool { url == PilotSettings.loginURL }
+    func revokeAndLogout() async throws {
+        if failCleanup { throw RevocationError.localCleanupFailed }
+        try logoutLocally()
+    }
+    func logoutIncludingSSO(from presenter: UIViewController, postLogoutRedirect: URL) async throws -> SSOLogoutResult {
+        try logoutLocally()
+        return SSOLogoutResult(application: .completed, browser: .cancelled)
+    }
     func logoutLocally() throws {
         if failCleanup { throw SessionError.storage }
         hasLocalSession = false
@@ -38,9 +46,9 @@ import USPOIDCKit
 @MainActor
 final class ECardTests: XCTestCase {
     private let client = WalletDouble()
-    private lazy var bridge = ECardOIDCBridge(session: client, scopes: [], mapping: ProfileClaims())
+    private lazy var bridge = USPAuthClient(session: client, scopes: [], mapping: ProfileClaims())
 
-    private func ensure() async -> ECardOIDCIdentity? {
+    private func ensure() async -> USPVerifiedIdentity? {
         await withCheckedContinuation { result in
             bridge.ensureIdentity(from: UIViewController()) { identity, error in
                 XCTAssertNotEqual(identity == nil, error == nil)
@@ -89,5 +97,52 @@ final class ECardTests: XCTestCase {
         client.failCleanup = false
         try bridge.logoutLocally()
         XCTAssertFalse(client.hasLocalSession)
+    }
+
+    func testSharedExitSeparatesBrowserCancellationFromAppRevocation() async {
+        client.hasLocalSession = true
+        await withCheckedContinuation { done in
+            bridge.logoutIncludingSSO(from: UIViewController(), postLogoutRedirect: PilotSettings.logoutURL) {
+                completed, returned, error in
+                XCTAssertTrue(completed)
+                XCTAssertFalse(returned)
+                XCTAssertNil(error)
+                done.resume()
+            }
+        }
+        XCTAssertFalse(bridge.hasLocalSession)
+    }
+
+    func testRevocationErrorIsSanitized() async {
+        client.hasLocalSession = true
+        client.failCleanup = true
+        await withCheckedContinuation { done in
+            bridge.revokeAndLogout { error in
+                XCTAssertEqual(error?.domain, "USPAuthClient")
+                XCTAssertEqual(error?.code, 2)
+                XCTAssertTrue(error?.userInfo.isEmpty == true)
+                done.resume()
+            }
+        }
+        XCTAssertFalse(bridge.hasLocalSession)
+        let blocked = await ensure()
+        XCTAssertNil(blocked)
+    }
+
+    func testQueuedVerificationIsInvalidatedImmediatelyByRevocation() async {
+        client.hasLocalSession = true
+        let verified = expectation(description: "Verification rejected")
+        let revoked = expectation(description: "Revoked")
+        bridge.ensureIdentity(from: UIViewController()) { identity, error in
+            XCTAssertNil(identity)
+            XCTAssertEqual(error?.code, 1)
+            verified.fulfill()
+        }
+        bridge.revokeAndLogout { error in
+            XCTAssertNil(error)
+            revoked.fulfill()
+        }
+        await fulfillment(of: [verified, revoked], timeout: 2)
+        XCTAssertEqual(client.reads, 0)
     }
 }
