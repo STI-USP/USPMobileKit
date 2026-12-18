@@ -3,10 +3,19 @@ import AppAuth
 import UIKit
 
 @MainActor
-private final class AppCredentials: Credentials {
+final class AppCredentials: Credentials {
     let state: OIDAuthState
     let store: SessionStore
     var current: String? { state.lastTokenResponse?.accessToken }
+
+    var expiration: Date? { state.lastTokenResponse?.accessTokenExpirationDate }
+
+    func revoke() async throws {
+        let discovery = state.lastAuthorizationResponse.request.configuration.discoveryDocument
+        let endpoint = discovery?.discoveryDictionary["revocation_endpoint"] as? String
+        let revocation = Revocation(issuer: store.scope.issuer, client: store.scope.client, endpoint: endpoint)
+        try await revocation.send(token: state.refreshToken ?? "")
+    }
 
     private var savedResponse: OIDTokenResponse?
 
@@ -40,15 +49,6 @@ private final class AppCredentials: Credentials {
     }
 
     func clear() throws { try store.storage.clear() }
-}
-
-private final class NoRedirect: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask,
-                    willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest,
-                    completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
-    }
 }
 
 /// One instance per pilot app. The API URL is fixed by trusted app configuration.
@@ -144,6 +144,14 @@ public final class Pilot {
             guard let http = response as? HTTPURLResponse else { throw SessionError.unavailable }
             return (data, http.statusCode)
         }
+    }
+
+    /// Ends local access even if the server cannot confirm refresh token revocation.
+    /// This does not end the browser SSO session.
+    public func revokeAndLogout() async throws {
+        guard let current = session, current.active else { throw RevocationError.noSession }
+        session = nil
+        try await current.revokeAndLogout()
     }
 
     public func logoutLocally() throws {

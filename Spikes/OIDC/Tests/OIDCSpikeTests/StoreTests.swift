@@ -33,8 +33,24 @@ final class StoreTests: XCTestCase {
         let exchange = try XCTUnwrap(response.tokenExchangeRequest())
         let token = OIDTokenResponse(request: exchange, parameters: [
             "access_token": "synthetic" as NSString, "refresh_token": refresh as NSString,
-            "token_type": "Bearer" as NSString])
+            "token_type": "Bearer" as NSString, "expires_in": NSNumber(value: 3600)])
         return OIDAuthState(authorizationResponse: response, tokenResponse: token)
+    }
+
+    @MainActor func testRestoredAppAuthExpiryAndMissingRevocationEndpoint() async throws {
+        try store.save(state())
+        let restored = try XCTUnwrap(store.restore())
+        let credentials = AppCredentials(restored, store: store, restored: true)
+        XCTAssertGreaterThan(try XCTUnwrap(credentials.expiration), Date())
+        let session = Session(credentials)
+        let result = try await session.read { _ in (Data([1]), 200) }
+        XCTAssertEqual(result, Data([1]))
+        do {
+            try await session.revokeAndLogout()
+            XCTFail()
+        } catch { XCTAssertEqual(error as? RevocationError, .endpointUnavailable) }
+        XCTAssertNil(memory.data)
+        XCTAssertFalse(session.active)
     }
 
     @MainActor func testMigrationAndRotation() async throws {

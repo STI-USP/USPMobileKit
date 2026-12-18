@@ -6,6 +6,8 @@ enum SessionError: Error, Equatable {
 
 @MainActor protocol Credentials {
     var current: String? { get }
+    var expiration: Date? { get }
+    func revoke() async throws
     func fresh(force: Bool) async throws -> String
     func save() throws
     func clear() throws
@@ -18,7 +20,33 @@ final class Session {
     private var pending: (task: Task<String, Error>, forced: Bool)?
     private(set) var active = true
 
-    init(_ credentials: Credentials) { self.credentials = credentials }
+    private let now: () -> Date
+
+    init(_ credentials: Credentials, now: @escaping () -> Date = Date.init) {
+        self.credentials = credentials
+        self.now = now
+    }
+
+    private var valid: Bool {
+        guard let expiration = credentials.expiration else { return false }
+        return expiration > now()
+    }
+
+    func revokeAndLogout() async throws {
+        guard active else { throw RevocationError.noSession }
+        active = false
+        let rotation = pending?.task
+        var cleanupFailed = false
+        do { try credentials.clear() } catch { cleanupFailed = true }
+        // A rotating server may already have issued a replacement. AppAuth updates
+        // its in-memory state before returning, even when this session is closed.
+        _ = await rotation?.result
+        if cleanupFailed {
+            try? await credentials.revoke()
+            throw RevocationError.localCleanupFailed
+        }
+        try await credentials.revoke()
+    }
 
     func logout() throws {
         active = false
@@ -38,7 +66,7 @@ final class Session {
             return value
         }
         // A late 401 for the previous token must not rotate its replacement.
-        let force = rejected != nil && rejected == credentials.current
+        let force = !valid || (rejected != nil && rejected == credentials.current)
         let task = Task { () throws -> String in
             defer { pending = nil }
             guard active else { throw SessionError.signedOut }
@@ -55,6 +83,7 @@ final class Session {
                 try logout()
                 throw SessionError.storage
             }
+            guard valid, !token.isEmpty else { throw SessionError.unavailable }
             return token
         }
         pending = (task, force)
@@ -66,6 +95,7 @@ final class Session {
         for attempt in 0...1 {
             try Task.checkCancellation()
             guard active else { throw SessionError.signedOut }
+            guard valid else { throw SessionError.unavailable }
             let (data, status) = try await send(token)
             guard active else { throw SessionError.signedOut }
             if (200..<300).contains(status) { return data }

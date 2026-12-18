@@ -8,10 +8,11 @@ if !pilot.hasLocalSession {
     try await pilot.login(from: presenter)
 }
 let response = try await pilot.read()
-try pilot.logoutLocally()
+// Ao sair, aguarde o resultado antes de iniciar outro login.
+try await pilot.revokeAndLogout()
 ```
 
-Em nova abertura, o inicializador tenta restaurar a sessão. A propriedade `hasLocalSession` indica somente a presença de estado local. A API pode exigir renovação. A [política de restauração](../../docs/iterations/15-secure-session/walkthrough.md) descreve migração e recuperação de falhas. Encaminhe o retorno externo para pilot.resume(url) quando o navegador exigir. O método de saída remove a sessão local. O SSO e as credenciais no servidor podem permanecer ativos. Não use em produção.
+Em nova abertura, o inicializador tenta restaurar a sessão. A propriedade `hasLocalSession` indica somente a presença de estado local. A API pode exigir renovação. A [política de restauração](../../docs/iterations/15-secure-session/walkthrough.md) descreve migração e recuperação de falhas. Encaminhe o retorno externo para pilot.resume(url) quando o navegador exigir. Para sair apenas no dispositivo, use `try pilot.logoutLocally()`. A saída com revogação tenta invalidar o refresh token, preservando o SSO do navegador. Consulte os [resultados de revogação e a política de expiração](../../docs/iterations/16-token-lifecycle/walkthrough.md). Não use em produção.
 
 ## Verificação
 
