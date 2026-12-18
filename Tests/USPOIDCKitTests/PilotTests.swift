@@ -4,6 +4,17 @@ import XCTest
 @testable import USPOIDCKit
 
 final class PilotTests: XCTestCase {
+    @MainActor func testRejectsInvalidLoginConfigurationBeforeOpeningStorage() async throws {
+        let issuer = try XCTUnwrap(URL(string: "https://issuer.invalid"))
+        for (client, callback) in [("test", "file:///login"), ("test", "test.app:/login?state=x"),
+                                   ("   ", "test.app:/login")] {
+            let redirect = try XCTUnwrap(URL(string: callback))
+            XCTAssertThrowsError(try Pilot(issuer: issuer, client: client, redirect: redirect, api: issuer)) {
+                XCTAssertEqual($0 as? SessionError, .invalidConfiguration)
+            }
+        }
+    }
+
     @MainActor func testPublicClientUsesFreshPKCEStateAndNonce() async throws {
         let config = OIDServiceConfiguration(
             authorizationEndpoint: URL(string: "https://example.invalid/authorize")!,

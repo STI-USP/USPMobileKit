@@ -29,8 +29,8 @@ struct SessionScope {
         return state.isAuthorized && state.refreshToken?.isEmpty == false &&
             request.configuration.issuer == issuer && request.clientID == client &&
             request.redirectURL == redirect && request.clientSecret == nil &&
-            request.configuration.tokenEndpoint.scheme == "https" &&
-            request.configuration.authorizationEndpoint.scheme == "https"
+            OIDCURLs.isHTTPS(request.configuration.tokenEndpoint) &&
+            OIDCURLs.isHTTPS(request.configuration.authorizationEndpoint)
     }
 }
 

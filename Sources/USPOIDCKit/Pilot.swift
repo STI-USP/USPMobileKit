@@ -84,15 +84,9 @@ public final class Pilot {
     }
 
     public init(issuer: URL, client: String, redirect: URL, api: URL, devices: DeviceConfiguration?) throws {
-        for url in [issuer, api] {
-            guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-                  parts.scheme == "https", parts.host?.isEmpty == false,
-                  parts.user == nil, parts.password == nil, parts.fragment == nil else {
-                throw SessionError.invalidConfiguration
-            }
-        }
-        guard issuer.query == nil, !client.isEmpty, redirect.scheme != nil,
-            redirect.scheme != "http", redirect.fragment == nil else {
+        guard OIDCURLs.isHTTPS(issuer), issuer.query == nil, OIDCURLs.isHTTPS(api),
+              !client.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              OIDCURLs.isRedirect(redirect) else {
             throw SessionError.invalidConfiguration
         }
         self.issuer = issuer
@@ -158,8 +152,8 @@ public final class Pilot {
             }
         }
         guard attempt == id else { throw SessionError.signedOut }
-        guard config.issuer == issuer, config.authorizationEndpoint.scheme == "https",
-              config.tokenEndpoint.scheme == "https" else { throw SessionError.invalidConfiguration }
+        guard config.issuer == issuer, OIDCURLs.isHTTPS(config.authorizationEndpoint),
+              OIDCURLs.isHTTPS(config.tokenEndpoint) else { throw SessionError.invalidConfiguration }
         let request = Self.request(config: config, client: client, redirect: redirect,
                                    additionalScopes: additionalScopes, policy: policy)
         let state: OIDAuthState = try await withCheckedThrowingContinuation { result in

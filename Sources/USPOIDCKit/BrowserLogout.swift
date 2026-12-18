@@ -67,11 +67,7 @@ final class BrowserLogout {
         guard configuration.issuer == issuer, let endpoint = configuration.endSessionEndpoint,
               trustedProviderEndpoint(endpoint, issuer: issuer) else { return .endpointUnavailable }
         guard let hint, !hint.isEmpty else { return .missingIDToken }
-        guard let scheme = redirect.scheme?.lowercased(), redirect.baseURL == nil,
-              !["http", "file", "data", "javascript"].contains(scheme),
-              scheme != "https" || redirect.host?.isEmpty == false,
-              redirect.user == nil, redirect.password == nil, redirect.query == nil,
-              redirect.fragment == nil, !redirect.path.isEmpty else { return .invalidRedirect }
+        guard OIDCURLs.isRedirect(redirect) else { return .invalidRedirect }
         guard let agent = makeAgent() else { return .unconfirmed }
         let request = OIDEndSessionRequest(configuration: configuration, idTokenHint: hint,
             postLogoutRedirectURL: redirect, additionalParameters: nil)

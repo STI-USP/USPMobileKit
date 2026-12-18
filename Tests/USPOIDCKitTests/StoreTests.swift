@@ -25,9 +25,10 @@ final class StoreTests: XCTestCase {
         api: URL(string: "https://api.invalid/read")!)
     private var store: SessionStore { SessionStore(scope: scope, storage: memory) }
 
-    @MainActor private func state(client: String = "test", refresh: String = "first", subject: String? = nil) throws -> OIDAuthState {
+    @MainActor private func state(client: String = "test", refresh: String = "first", subject: String? = nil,
+                                  endpoint: URL? = nil) throws -> OIDAuthState {
         let config = OIDServiceConfiguration(authorizationEndpoint: scope.issuer.appendingPathComponent("authorize"),
-            tokenEndpoint: scope.issuer.appendingPathComponent("token"), issuer: scope.issuer)
+            tokenEndpoint: endpoint ?? scope.issuer.appendingPathComponent("token"), issuer: scope.issuer)
         let request = Pilot.request(config: config, client: client, redirect: scope.redirect)
         let response = OIDAuthorizationResponse(request: request, parameters: ["code": "synthetic" as NSString])
         let exchange = try XCTUnwrap(response.tokenExchangeRequest())
@@ -49,6 +50,14 @@ final class StoreTests: XCTestCase {
         }
         let token = OIDTokenResponse(request: exchange, parameters: parameters)
         return OIDAuthState(authorizationResponse: response, tokenResponse: token)
+    }
+
+    @MainActor func testRestorationRejectsIncompatibleTokenEndpoint() async throws {
+        let endpoint = try XCTUnwrap(URL(string: "https://issuer.invalid/token#fragment"))
+        let invalid = try state(endpoint: endpoint)
+        memory.data = try NSKeyedArchiver.archivedData(withRootObject: invalid, requiringSecureCoding: true)
+        XCTAssertNil(try store.restoreSession())
+        XCTAssertNil(memory.data)
     }
 
     @MainActor func testIdentityAfterRestoreAndSubjectChangeAfterMissingIDToken() async throws {
