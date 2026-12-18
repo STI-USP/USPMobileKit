@@ -1,0 +1,36 @@
+name: OIDCHarness
+options:
+  deploymentTarget:
+    iOS: "15.0"
+packages:
+  OIDCSpike:
+    path: ..
+settings:
+  base:
+    GENERATE_INFOPLIST_FILE: YES
+    SWIFT_VERSION: "5.0"
+targets:
+  Host:
+    type: application
+    platform: iOS
+    sources: [Host]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: br.usp.tests.oidcspike
+    dependencies:
+      - package: OIDCSpike
+  VaultTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: br.usp.tests.oidcspike.vault
+    dependencies:
+      - target: Host
+      - package: OIDCSpike
+schemes:
+  OIDCHarness:
+    build:
+      targets:
+        Host: all
+    test:
+      targets: [VaultTests]
