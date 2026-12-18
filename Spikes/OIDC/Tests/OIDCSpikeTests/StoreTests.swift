@@ -25,16 +25,69 @@ final class StoreTests: XCTestCase {
         api: URL(string: "https://api.invalid/read")!)
     private var store: SessionStore { SessionStore(scope: scope, storage: memory) }
 
-    @MainActor private func state(client: String = "test", refresh: String = "first") throws -> OIDAuthState {
+    @MainActor private func state(client: String = "test", refresh: String = "first", subject: String? = nil) throws -> OIDAuthState {
         let config = OIDServiceConfiguration(authorizationEndpoint: scope.issuer.appendingPathComponent("authorize"),
             tokenEndpoint: scope.issuer.appendingPathComponent("token"), issuer: scope.issuer)
         let request = Pilot.request(config: config, client: client, redirect: scope.redirect)
         let response = OIDAuthorizationResponse(request: request, parameters: ["code": "synthetic" as NSString])
         let exchange = try XCTUnwrap(response.tokenExchangeRequest())
-        let token = OIDTokenResponse(request: exchange, parameters: [
+        var parameters: [String: NSObject & NSCopying] = [
             "access_token": "synthetic" as NSString, "refresh_token": refresh as NSString,
-            "token_type": "Bearer" as NSString, "expires_in": NSNumber(value: 3600)])
+            "token_type": "Bearer" as NSString, "expires_in": NSNumber(value: 3600)]
+        if let subject {
+            func section(_ values: [String: Any]) throws -> String {
+                try JSONSerialization.data(withJSONObject: values).base64EncodedString()
+                    .replacingOccurrences(of: "+", with: "-")
+                    .replacingOccurrences(of: "/", with: "_")
+                    .replacingOccurrences(of: "=", with: "")
+            }
+            let header = try section(["alg": "RS256"])
+            let payload = try section(["iss": scope.issuer.absoluteString, "sub": subject, "aud": client,
+                                       "iat": 10, "exp": 20, "numeroUSP": "0007", "name": "Exemplo"])
+            // Parser fixture only, never sent to an issuer or used for API authorization.
+            parameters["id_token"] = "\(header).\(payload).synthetic" as NSString
+        }
+        let token = OIDTokenResponse(request: exchange, parameters: parameters)
         return OIDAuthState(authorizationResponse: response, tokenResponse: token)
+    }
+
+    @MainActor func testIdentityAfterRestoreAndSubjectChangeAfterMissingIDToken() async throws {
+        let initial = try state(subject: "A")
+        let credentials = AppCredentials(initial, store: store)
+        try credentials.save()
+        let identity = try credentials.identity(mapping: ProfileClaims())
+        XCTAssertEqual(identity.subject, "A")
+        XCTAssertEqual(identity.numeroUSP, "0007")
+        XCTAssertEqual(identity.user.nomeUsuario, "Exemplo")
+        XCTAssertEqual(identity.user.wsuserid, "")
+
+        let restored = try XCTUnwrap(store.restoreSession())
+        let next = AppCredentials(restored.state, store: store, restored: true, subject: restored.subject)
+        XCTAssertEqual(try next.identity(mapping: ProfileClaims()).subject, "A")
+        restored.state.update(with: try state(refresh: "second").lastTokenResponse, error: nil)
+        try next.save()
+        XCTAssertThrowsError(try next.identity(mapping: ProfileClaims())) {
+            XCTAssertEqual($0 as? IdentityError, .missingIDToken)
+        }
+        let rotated = try XCTUnwrap(store.restoreSession())
+        XCTAssertEqual(rotated.subject, "A")
+        let last = AppCredentials(rotated.state, store: store, restored: true, subject: rotated.subject)
+        rotated.state.update(with: try state(subject: "B").lastTokenResponse, error: nil)
+        let session = Session(last)
+        do {
+            _ = try await session.read { _ in XCTFail(); return (Data(), 200) }
+            XCTFail()
+        } catch { XCTAssertEqual(error as? IdentityError, .invalidIdentity) }
+        XCTAssertFalse(session.active)
+        XCTAssertNil(memory.data)
+    }
+
+    @MainActor func testCustomScopesAreOptIn() async throws {
+        let config = try state().lastAuthorizationResponse.request.configuration
+        let request = Pilot.request(config: config, client: scope.client, redirect: scope.redirect,
+                                    additionalScopes: ["email", "custom-profile"])
+        XCTAssertEqual(Set((request.scope ?? "").split(separator: " ")),
+                       ["openid", "profile", "email", "custom-profile"])
     }
 
     @MainActor func testRestoredAppAuthExpiryAndMissingRevocationEndpoint() async throws {

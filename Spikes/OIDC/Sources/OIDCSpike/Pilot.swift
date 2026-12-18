@@ -19,7 +19,10 @@ final class AppCredentials: Credentials {
 
     private var savedResponse: OIDTokenResponse?
 
-    init(_ state: OIDAuthState, store: SessionStore, restored: Bool = false) {
+    private var subject: String?
+
+    init(_ state: OIDAuthState, store: SessionStore, restored: Bool = false, subject: String? = nil) {
+        self.subject = subject
         self.state = state
         self.store = store
         if restored { savedResponse = state.lastTokenResponse }
@@ -44,8 +47,16 @@ final class AppCredentials: Credentials {
 
     func save() throws {
         if let savedResponse, savedResponse === state.lastTokenResponse { return }
-        try store.save(state)
+        subject = try store.save(state, expectedSubject: subject)
         savedResponse = state.lastTokenResponse
+    }
+
+    func identity(mapping: ProfileClaims) throws -> InstitutionalIdentity {
+        guard let claims = try store.claims(state) else { throw IdentityError.missingIDToken }
+        let identity = try InstitutionalIdentity(claims: claims, issuer: store.scope.issuer,
+                                                 client: store.scope.client, mapping: mapping)
+        guard identity.subject == subject else { throw IdentityError.invalidIdentity }
+        return identity
     }
 
     func clear() throws { try store.storage.clear() }
@@ -60,6 +71,7 @@ public final class Pilot {
     private let api: AuthenticatedAPI
     private let store: SessionStore
     private var session: Session?
+    private weak var profileSource: AppCredentials?
     private var flow: OIDExternalUserAgentSession?
     private var attempt: UUID?
 
@@ -81,21 +93,34 @@ public final class Pilot {
         self.api = AuthenticatedAPI(base: api)
         let scope = SessionScope(issuer: issuer, client: client, redirect: redirect, api: api)
         store = try SessionStore(scope: scope, storage: Vault(account: scope.account))
-        if let state = try store.restore() {
-            session = Session(AppCredentials(state, store: store, restored: true))
+        if let restored = try store.restoreSession() {
+            let credentials = AppCredentials(restored.state, store: store, restored: true, subject: restored.subject)
+            profileSource = credentials
+            session = Session(credentials)
         }
     }
 
     /// Indicates local state only. Access may still require a refresh.
     public var hasLocalSession: Bool { session?.active == true }
 
-    static func request(config: OIDServiceConfiguration, client: String, redirect: URL) -> OIDAuthorizationRequest {
+    /// Snapshot for display only. This does not renew tokens or authorize an API call.
+    public func identity(mapping: ProfileClaims = ProfileClaims()) throws -> InstitutionalIdentity {
+        guard hasLocalSession, let profileSource else { throw SessionError.signedOut }
+        return try profileSource.identity(mapping: mapping)
+    }
+
+    static func request(config: OIDServiceConfiguration, client: String, redirect: URL,
+                        additionalScopes: [String] = []) -> OIDAuthorizationRequest {
         OIDAuthorizationRequest(configuration: config, clientId: client,
-            clientSecret: nil, scopes: [OIDScopeOpenID, OIDScopeProfile], redirectURL: redirect,
+            clientSecret: nil, scopes: [OIDScopeOpenID, OIDScopeProfile] + additionalScopes, redirectURL: redirect,
             responseType: OIDResponseTypeCode, additionalParameters: nil)
     }
 
     public func login(from presenter: UIViewController) async throws {
+        try await login(from: presenter, additionalScopes: [])
+    }
+
+    public func login(from presenter: UIViewController, additionalScopes: [String]) async throws {
         guard attempt == nil, session == nil else { throw SessionError.invalidConfiguration }
         let id = UUID()
         attempt = id
@@ -109,7 +134,7 @@ public final class Pilot {
         guard attempt == id else { throw SessionError.signedOut }
         guard config.issuer == issuer, config.authorizationEndpoint.scheme == "https",
               config.tokenEndpoint.scheme == "https" else { throw SessionError.invalidConfiguration }
-        let request = Self.request(config: config, client: client, redirect: redirect)
+        let request = Self.request(config: config, client: client, redirect: redirect, additionalScopes: additionalScopes)
         let state: OIDAuthState = try await withCheckedThrowingContinuation { result in
             flow = OIDAuthState.authState(byPresenting: request, presenting: presenter) { state, _ in
                 if let state { result.resume(returning: state) }
@@ -121,6 +146,7 @@ public final class Pilot {
               state.refreshToken != nil else { throw SessionError.unavailable }
         let credentials = AppCredentials(state, store: store)
         try credentials.save()
+        profileSource = credentials
         session = Session(credentials)
     }
 

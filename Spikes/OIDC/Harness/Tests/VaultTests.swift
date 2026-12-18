@@ -30,5 +30,8 @@ final class VaultTests: XCTestCase {
         XCTAssertFalse(pilot.hasLocalSession)
         XCTAssertNil(try vault.load())
         try pilot.logoutLocally()
+        XCTAssertThrowsError(try pilot.identity()) {
+            XCTAssertEqual($0 as? SessionError, .signedOut)
+        }
     }
 }

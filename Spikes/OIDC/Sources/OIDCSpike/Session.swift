@@ -79,7 +79,10 @@ final class Session {
                 throw SessionError.invalidGrant
             }
             guard active else { throw SessionError.signedOut }
-            do { try credentials.save() } catch {
+            do { try credentials.save() } catch let error as IdentityError {
+                try logout()
+                throw error
+            } catch {
                 try logout()
                 throw SessionError.storage
             }

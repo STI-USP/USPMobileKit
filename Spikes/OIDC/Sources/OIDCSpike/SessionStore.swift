@@ -45,23 +45,44 @@ struct SessionStore {
         let version: Int
         let account: String
         let archive: Data
+        let subject: String?
     }
 
     let scope: SessionScope
     let storage: SessionStorage
 
-    func save(_ state: OIDAuthState) throws {
-        guard scope.accepts(state) else { throw SessionStoreError.incompatibleState }
-        let archive = try NSKeyedArchiver.archivedData(withRootObject: state, requiringSecureCoding: true)
-        let record = try Record(version: 2, account: scope.account, archive: archive)
-        try storage.write(JSONEncoder().encode(record))
+    // Only inspect ID tokens supplied by the AppAuth session, never API bearer tokens.
+    func claims(_ state: OIDAuthState) throws -> [AnyHashable: Any]? {
+        guard let raw = state.lastTokenResponse?.idToken else { return nil }
+        guard let parsed = OIDIDToken(idTokenString: raw) else { throw IdentityError.invalidIdentity }
+        return parsed.claims
     }
 
-    func restore() throws -> OIDAuthState? {
+    private func subject(_ state: OIDAuthState, expected: String?) throws -> String? {
+        guard let claims = try claims(state) else { return expected }
+        let value = try InstitutionalIdentity.subject(in: claims, issuer: scope.issuer, client: scope.client)
+        guard expected == nil || expected == value else { throw IdentityError.invalidIdentity }
+        return value
+    }
+
+    @discardableResult
+    func save(_ state: OIDAuthState, expectedSubject: String? = nil) throws -> String? {
+        guard scope.accepts(state) else { throw SessionStoreError.incompatibleState }
+        let boundSubject = try subject(state, expected: expectedSubject)
+        let archive = try NSKeyedArchiver.archivedData(withRootObject: state, requiringSecureCoding: true)
+        let record = try Record(version: 2, account: scope.account, archive: archive, subject: boundSubject)
+        try storage.write(JSONEncoder().encode(record))
+        return boundSubject
+    }
+
+    func restore() throws -> OIDAuthState? { try restoreSession()?.state }
+
+    func restoreSession() throws -> (state: OIDAuthState, subject: String?)? {
         // Storage errors must never enter the corrupt-record recovery path.
         guard let data = try storage.load() else { return nil }
         let decoder = JSONDecoder()
         let archive: Data
+        var expected: String?
         let legacy = data.starts(with: "bplist00".utf8)
         if legacy {
             archive = data
@@ -74,6 +95,7 @@ struct SessionStore {
                 try storage.clear()
                 return nil
             }
+            expected = record.subject
             archive = record.archive
         }
         guard let state = try? NSKeyedUnarchiver.unarchivedObject(ofClass: OIDAuthState.self, from: archive),
@@ -81,8 +103,15 @@ struct SessionStore {
             try storage.clear()
             return nil
         }
+        let boundSubject: String?
+        do {
+            boundSubject = try subject(state, expected: expected)
+        } catch {
+            try storage.clear()
+            return nil
+        }
         if legacy { try save(state) }
-        return state
+        return (state, boundSubject)
     }
 }
 #endif

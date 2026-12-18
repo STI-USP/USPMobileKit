@@ -14,6 +14,21 @@ try await pilot.revokeAndLogout()
 
 Em nova abertura, o inicializador tenta restaurar a sessão. A propriedade `hasLocalSession` indica somente a presença de estado local. A API pode exigir renovação. A [política de restauração](../../docs/iterations/15-secure-session/walkthrough.md) descreve migração e recuperação de falhas. Encaminhe o retorno externo para pilot.resume(url) quando o navegador exigir. Para sair apenas no dispositivo, use `try pilot.logoutLocally()`. A saída com revogação tenta invalidar o refresh token, preservando o SSO do navegador. Consulte os [resultados de revogação e a política de expiração](../../docs/iterations/16-token-lifecycle/walkthrough.md). Não use em produção.
 
+## Perfil institucional
+
+Este pacote referencia o produto USPAuthKit da raiz por caminho relativo. Mantenha a estrutura do repositório ao adicionar o pacote local. No MainActor, após login ou restauração, leia o perfil da sessão atual.
+
+```swift
+let identity = try pilot.identity()
+let displayName = identity.user.nomeUsuario
+let number = identity.numeroUSP
+let affiliations = identity.user.vinculos
+```
+
+Os nomes padrão `numeroUSP` e `vinculos` são exemplos provisórios. Para outra configuração use `pilot.identity(mapping: ProfileClaims(number: "numero_usp", affiliations: "vinculo"))`. Para pedir scopes adicionais no login interativo, use `try await pilot.login(from: presenter, additionalScopes: ["email", "usp-perfil"])` somente se o client os oferecer. O login original pede openid e profile. A restauração não solicita novos scopes.
+
+Se uma renovação não trouxer ID token, `identity()` lança `IdentityError.missingIDToken`. O acesso à API continua independente do perfil. Descarte cópias locais ao sair ou mudar de conta. Não registre o perfil em logs nem use os vínculos para autorizar operações. Veja [mapeamento e limites](../../docs/iterations/18-identity-resolution/walkthrough.md).
+
 ## Chamadas autenticadas
 
 Com uma URL base de API sem query, passe segmentos de caminho sem codificação prévia. Este exemplo usa uma rota ilustrativa.
