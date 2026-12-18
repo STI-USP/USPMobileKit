@@ -19,11 +19,11 @@ targets:
     info:
       path: Generated/Info.plist
       properties:
-        CFBundleDisplayName: Piloto OIDC
+        CFBundleDisplayName: e-Card OIDC
         UILaunchScreen: {}
         CFBundleURLTypes:
           - CFBundleURLName: br.usp.tests.oidcspike
-            CFBundleURLSchemes: [br.usp.tests.oidcspike]
+            CFBundleURLSchemes: [br.usp.tests.ecardoidc]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: br.usp.tests.oidcspike
     dependencies:

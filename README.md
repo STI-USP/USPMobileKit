@@ -51,6 +51,7 @@ USPAuthKit
 
 - [Integração de novos aplicativos](docs/integration/new-integration.md)
 - [Migração de aplicativos legados](docs/integration/legacy-migration.md)
+- [Guia de migração OIDC e piloto e-Card USP](docs/integration/oidc-migration.md)
 - [Arquitetura interna](docs/authentication/architecture.md)
 
 O consumidor trabalha com `USPAuthService`, `USPAuthUser` e `USPAuthVinculo`.

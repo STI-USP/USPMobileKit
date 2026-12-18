@@ -1,5 +1,7 @@
 # Iteração 21 — Piloto do Cardápio no host iOS
 
+> Registro histórico. A partir da iteração 22, use o [piloto e-Card USP](../22-oidc-migration/ecard.md) e os redirects atuais do host.
+
 [Plano](plan.md) · [Mapa do consumidor](consumer.md) · [STI-249](https://linear.app/sti-mobile/issue/STI-249)
 
 O host antes apresentava apenas um texto para os testes do Keychain. Agora oferece um fluxo interativo de homologação. O adaptador fica em [CardapioOIDCProvider.swift](../../../Spikes/OIDC/Harness/Host/CardapioOIDCProvider.swift). O arquivo CardapioContract.swift reproduz apenas os tipos necessários para compilar o host independente. Não o copie para o Cardápio. O script de verificação usa as declarações reais do consumidor no lugar dessa fixture.

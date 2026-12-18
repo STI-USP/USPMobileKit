@@ -9,8 +9,8 @@ struct PilotSettings: Decodable {
     let numberClaim: String
     let affiliationsClaim: String
 
-    static let loginURL = URL(string: "br.usp.tests.oidcspike:/login")!
-    static let logoutURL = URL(string: "br.usp.tests.oidcspike:/logout")!
+    static let loginURL = URL(string: "br.usp.tests.ecardoidc:/login")!
+    static let logoutURL = URL(string: "br.usp.tests.ecardoidc:/logout")!
 
     func validate() throws {
         for url in [issuer, protectedGET] {
@@ -31,7 +31,7 @@ final class PilotModel: ObservableObject {
     @Published private(set) var profile = ""
     @Published private(set) var configured = false
     private var pilot: Pilot?
-    private var provider: CardapioOIDCProvider?
+    private var provider: ECardOIDCBridge?
     let presenter = UIViewController()
 
     init() {
@@ -42,7 +42,7 @@ final class PilotModel: ObservableObject {
             let pilot = try Pilot(issuer: settings.issuer, client: settings.clientID,
                                   redirect: PilotSettings.loginURL, api: settings.protectedGET)
             self.pilot = pilot
-            provider = CardapioOIDCProvider(client: pilot, scopes: settings.additionalScopes,
+            provider = ECardOIDCBridge(session: pilot, scopes: settings.additionalScopes,
                 mapping: ProfileClaims(number: settings.numberClaim, affiliations: settings.affiliationsClaim))
             local = pilot.hasLocalSession
             configured = true
@@ -52,7 +52,7 @@ final class PilotModel: ObservableObject {
         }
     }
 
-    func resume(_ url: URL) { _ = pilot?.resume(url) }
+    func resume(_ url: URL) { _ = provider?.resume(url) }
 
     func verify(_ policy: LoginPolicy) async {
         guard !busy, let provider, let pilot else { return }
@@ -60,17 +60,14 @@ final class PilotModel: ObservableObject {
         defer { busy = false; local = pilot.hasLocalSession }
         profile = ""
         status = "Verificando acesso…"
-        guard await provider.verify(from: presenter, policy: policy) else {
+        do {
+            let user = try await provider.verify(from: presenter, policy: policy)
+            status = "Leitura protegida concluída"
+            profile = "Número USP presente · Vínculos: " + String(user.quantidadeVinculos)
+        } catch is IdentityError {
+            status = "Confira as claims de identidade e número USP."
+        } catch {
             status = "Login ou leitura protegida sem confirmação."
-            return
-        }
-        status = "Leitura protegida concluída"
-        if let user = provider.currentUser, let data = user.data as? [String: Any] {
-            let count = (data["vinculo"] as? [[String: Any]])?.count ?? 0
-            let number = data["numeroUSP"] == nil ? "ausente" : "presente"
-            profile = "Número USP " + number + " · Vínculos: " + String(count)
-        } else {
-            profile = "Perfil indisponível nesta sessão"
         }
     }
 
@@ -85,7 +82,7 @@ final class PilotModel: ObservableObject {
         do {
             switch option {
             case .local:
-                try pilot.logoutLocally()
+                try provider.logoutLocally()
                 status = "Sessão local encerrada"
             case .revoke:
                 try await pilot.revokeAndLogout()
@@ -117,7 +114,7 @@ struct Host: App {
         WindowGroup {
             NavigationView {
                 Form {
-                    Section("Cardápio USP · Homologação") {
+                    Section("e-Card USP · Homologação") {
                         Text(model.status)
                         if model.busy { ProgressView() }
                         if !model.profile.isEmpty { Text(model.profile) }

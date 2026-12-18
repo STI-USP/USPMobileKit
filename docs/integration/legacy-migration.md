@@ -1,7 +1,7 @@
 # Migração incremental de aplicativos legados
 
 [README](../../README.md#uspauthkit) · [Nova integração](new-integration.md) ·
-[Arquitetura interna](../authentication/architecture.md)
+[Arquitetura interna](../authentication/architecture.md) · [Migração OIDC experimental](oidc-migration.md)
 
 ## Objetivo
 

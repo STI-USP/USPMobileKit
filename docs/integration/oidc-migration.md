@@ -1,0 +1,83 @@
+# Migrar um aplicativo iOS de OAuth1 para OIDC
+
+**O e-Card USP é o piloto confirmado.** Comece pelo [roteiro do host e-Card](../iterations/22-oidc-migration/ecard.md). A primeira meta é demonstrar login, acesso a um GET protegido e identidade com número USP. A emissão e apresentação de cartões continuam dependentes da API da carteira.
+
+O produto publicado USPAuthKit permanece em OAuth1. OIDCSpike é um pacote experimental para homologação em iOS 15 ou superior. Não existe versão publicada com essa integração. O guia descreve a adoção gradual pelos demais apps, condicionada à homologação do piloto. Para continuar no fluxo atual, consulte a [migração de legado](legacy-migration.md).
+
+## 1. Levantar o contrato por app
+
+Preencha uma [ficha de adoção](oidc-app-checklist.md) por aplicativo e ambiente. Não inclua tokens, dados pessoais ou segredos. Separe o que é necessário ao login do que é exigido por cada API.
+
+| Frente | Evidência necessária antes de habilitar |
+|---|---|
+| Keycloak | Issuer HTTPS, discovery, client público, PKCE S256, redirects exatos de login e saída e escopos aprovados. Confirmar claims do ID token, rotação, prazos e SSO em [STI-244](https://linear.app/sti-mobile/issue/STI-244) |
+| Backend | API da audiência esperada, GET protegido sem efeitos colaterais, rejeição de token ausente ou de outra audiência, códigos de erro e dispositivos em [STI-245](https://linear.app/sti-mobile/issue/STI-245) |
+| App | Variante, versão mínima, composição única, cenas, dados offline, foto, notificações e chamadas fora do SDK. Mapear método, host, caminho, credencial, regra de repetição e dono de cada rota |
+
+Pesquise os pontos de acoplamento também em Objective-C, tarefas em background e extensões.
+
+```sh
+rg -n 'USPAuthService|wsuserid|currentWSUserId|userData|oauthToken|startWithToken|updateNotificationToken|isLoggedIn|loginInWebView' -g '*.swift' -g '*.m' -g '*.h'
+```
+
+## 2. Isolar a variante de homologação
+
+- Use Swift tools 6.1, iOS 15+ e um checkout completo desta branch. Adicione o pacote local [Spikes/OIDC](../../Spikes/OIDC/Package.swift) ao target de teste. O manifesto fixa AppAuth 3.1.0 e referencia a raiz por caminho relativo. Vincule USPAuthKit diretamente se consumir seus modelos. Evite resolver a raiz local e uma cópia remota do mesmo módulo no mesmo grafo.
+- Mantenha uma instância de Pilot no MainActor por configuração. Escolha o fluxo antes de iniciar a sessão. Não rode dois registradores de push para a mesma instalação nem troque automaticamente para OAuth1 após erro.
+- Registre redirects no provedor e na variante. Encaminhe URLs recebidas pela cena, inclusive na abertura por link, para pilot.resume. Se retornar false, preserve o roteamento dos outros recursos. Não registre URLs de retorno nem requisições de saída.
+- O aplicativo é client público. Não inclua client secret. O acesso exige nova autorização do usuário na migração. Credenciais antigas não são convertidas. O navegador pode aproveitar SSO existente.
+
+## 3. Trocar o fluxo de sessão
+
+| Dependência atual | Integração proposta | Critério de aceite |
+|---|---|---|
+| Configuração por consumer key e secret | issuer, client, redirect e api confiáveis no inicializador Pilot | Nenhum parâmetro vem de uma URL recebida |
+| WKWebView e ensureLoggedIn | login interativo via AppAuth ou restauração seguida de acesso protegido | Cancelamento não inicia o fluxo do app. Reautenticação explícita usa prompt=login |
+| isLoggedIn e perfil em cache | hasLocalSession mais verificação na API | Presença local não garante validade remota. Não liberar fluxo protegido só pelo cache |
+| userData e currentUser | identity com ProfileClaims configurável | Conferir issuer, subject e número USP. Vínculos de apresentação não autorizam recursos |
+| wsuserid no corpo ou na URL | send com Bearer gerenciado pelo piloto | O backend extrai identidade e valida audiência. Nunca copiar access token, ID token, login ou número USP para wsuserid |
+| updateNotificationToken | registerDevice após login, restauração e rotação de FCM | Um único registrador, nova associação na troca de conta e desativação testada |
+| logout | Escolher saída local, revogação do app ou saída compartilhada | Limpar dados da conta e descartar respostas tardias em todos os caminhos |
+
+Exemplo de leitura para um app Swift sem push. O chamador mantém o piloto e fornece um GET protegido completo como api. Os nomes das claims e scopes devem corresponder ao realm. A função retorna somente dados de apresentação.
+
+```swift
+import UIKit
+import OIDCSpike
+
+@MainActor
+func verifyAccess(pilot: Pilot, presenter: UIViewController,
+                  scopes: [String], claims: ProfileClaims) async throws -> InstitutionalIdentity {
+    if !pilot.hasLocalSession {
+        try await pilot.login(from: presenter, additionalScopes: scopes)
+    }
+    _ = try await pilot.read()
+    return try pilot.identity(mapping: claims)
+}
+```
+
+No e-Card, use a [ponte Objective-C do host](../../Spikes/OIDC/Harness/Host/ECardOIDCBridge.swift) como referência de composição. O [exemplo compilável](../../Spikes/OIDC/Harness/check-ecard.sh) verifica a assinatura do inicializador, o retorno à cena, o completion e o logout local. O adapter recusa número USP ausente. Os dados do cartão exigem uma etapa de domínio própria.
+
+## 4. Migrar chamadas, cache e notificações
+
+Para várias rotas, configure uma base HTTPS confiável sem query e use segmentos relativos em send. Alterar a URL base muda a chave da sessão. Usar um GET completo como base do host não habilita automaticamente as rotas de dispositivos. Não misture audiências. Os exemplos de [rede, identidade, push e saída](../../Spikes/OIDC/README.md) descrevem as operações disponíveis.
+
+| Ocorrência | Reação do app |
+|---|---|
+| GET com 401 | O piloto permite uma renovação e uma repetição. Se persistir, diagnosticar emissão e audiência sem repetir em loop |
+| Escrita com erro ou 403 | Não repetir automaticamente. Consultar o resultado no backend e tratar permissões |
+| Falha transitória de rede ou leitura do Keychain | Preservar o estado recuperável. Oferecer nova tentativa sem liberar dados de outra conta |
+| invalid_grant ou divergência de sujeito | Encerrar acesso, descartar dados visíveis e caches relacionados, solicitar remoção do FCM e voltar à entrada |
+| Renovação sem ID token | identity pode falhar com missingIDToken. O acesso à API pode permanecer válido. Não interpretar o Bearer como perfil |
+| Falha na desativação, revogação ou limpeza | Tratar cada falha, inclusive registro residual no Keychain. Confirmar limpeza antes de outra conta |
+| Cancelamento do SSO | A saída local permanece. Não afirmar que o provedor encerrou as demais sessões |
+
+Particione caches por ambiente, aplicativo e conta, usando o par issuer e subject como referência de identidade. Defina a validade offline por tipo de dado. Bloqueie a leitura dos caches antigos sem associação comprovada. Preserve componentes independentes, como o autenticador TOTP. No push, o app continua dono do Firebase. O callback solicita remoção, sem garantir que o Firebase ou o backend a concluíram.
+
+## 5. Homologar, distribuir e reverter
+
+1. Validar em HML o login inicial, cancelamento, retomada pelo redirect, restauração, acesso sem rede, concorrência, expiração, 401 e 403, troca de conta, push e as três saídas. Usar dois clients para verificar SSO, logout remoto e a janela de validade de tokens já emitidos.
+2. Habilitar uma leitura por vez. Comparar os dados com resultado esperado em contas de teste. Só avançar para gravações com contrato de idempotência, autorização e tratamento de resultado desconhecido. Evidências devem conter versão, ambiente, resultado e código de erro sanitizado.
+3. Bloquear expansão se houver acesso cruzado, push tardio para outra conta, exposição de credencial, perda de dados ou dependência de fallback inseguro. A aprovação deve abranger backend, Keycloak e app. Não presumir que o piloto cobre os demais consumidores.
+4. Em regressão, suspender a distribuição. Manter a API legada disponível para versões antigas enquanto necessário. Reverter por configuração de versão homologada e exigir nova autenticação. Não restaurar uma sessão antiga por conveniência nem encaminhar JWT rejeitado à tabela legada.
+5. Desativar OAuth1 por aplicativo após adoção verificada, versão mínima efetiva, conciliação de push e outbox e revisão de dependências de auditoria. A remoção da tabela é uma operação do backend, fora deste pacote.

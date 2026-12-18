@@ -1,7 +1,7 @@
 # Integração do USPAuthKit em novos aplicativos
 
 [README](../../README.md#uspauthkit) · [Migração de legado](legacy-migration.md) ·
-[Arquitetura interna](../authentication/architecture.md)
+[Arquitetura interna](../authentication/architecture.md) · [Migração OIDC experimental](oidc-migration.md)
 
 ## 1. Visão geral
 

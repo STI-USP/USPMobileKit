@@ -85,9 +85,11 @@ O aplicativo deve obter o token atual depois da autenticação ou restauração 
 
 Para desvincular a instalação antes de revogar, aguarde `try await pilot.revokeAndLogout()`. A saída local não desativa a instalação no servidor. O callback de remoção só notifica o app. O app deve acompanhar a conclusão da exclusão no Firebase antes de iniciar outra conta. Evite capturar o piloto fortemente no callback. Veja o [contrato experimental e os limites de homologação](../../docs/iterations/19-device-registration/walkthrough.md).
 
-## Piloto do Cardápio
+## Piloto e-Card USP
 
-O [host de homologação](../../docs/iterations/21-cardapio-pilot/walkthrough.md) inclui o adaptador do contrato AuthenticationProviding, uma tela de login, consulta protegida e saída e um script para conferir compatibilidade com o checkout do Cardápio. Sem Pilot.local.json o host mostra instruções e não inicia autenticação. O arquivo de exemplo contém apenas destinos inválidos.
+O [guia de migração](../../docs/integration/oidc-migration.md) descreve a preparação dos consumidores. O [roteiro do e-Card](../../docs/iterations/22-oidc-migration/ecard.md) contém os redirects atuais, a configuração local, a ponte Objective-C e a verificação com os headers do app. A tela do host exige uma leitura protegida e número USP explícito. Não emite cartões. Sem Pilot.local.json, não inicia login.
+
+O adapter Swift do Cardápio permanece como referência de compatibilidade da iteração 21. O host ativo usa ECardOIDCBridge.
 
 ## Verificação
 
