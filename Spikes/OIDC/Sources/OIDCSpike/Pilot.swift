@@ -57,7 +57,7 @@ public final class Pilot {
     private let issuer: URL
     private let client: String
     private let redirect: URL
-    private let api: URL
+    private let api: AuthenticatedAPI
     private let store: SessionStore
     private var session: Session?
     private var flow: OIDExternalUserAgentSession?
@@ -78,7 +78,7 @@ public final class Pilot {
         self.issuer = issuer
         self.client = client
         self.redirect = redirect
-        self.api = api
+        self.api = AuthenticatedAPI(base: api)
         let scope = SessionScope(issuer: issuer, client: client, redirect: redirect, api: api)
         store = try SessionStore(scope: scope, storage: Vault(account: scope.account))
         if let state = try store.restore() {
@@ -133,17 +133,15 @@ public final class Pilot {
     }
 
     public func read() async throws -> Data {
+        try await send(.get).data
+    }
+
+    /// Pass unescaped path segments. Only GET can be replayed after a 401.
+    public func send(_ operation: APIOperation, path: [String] = [],
+                     query: [URLQueryItem] = []) async throws -> APIResponse {
         guard let session else { throw SessionError.signedOut }
         defer { if !session.active && self.session === session { self.session = nil } }
-        return try await session.read { token in
-            var request = URLRequest(url: self.api)
-            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-            let transport = URLSession(configuration: .ephemeral)
-            defer { transport.finishTasksAndInvalidate() }
-            let (data, response) = try await transport.data(for: request, delegate: NoRedirect())
-            guard let http = response as? HTTPURLResponse else { throw SessionError.unavailable }
-            return (data, http.statusCode)
-        }
+        return try await api.send(operation, path: path, query: query, session: session)
     }
 
     /// Ends local access even if the server cannot confirm refresh token revocation.

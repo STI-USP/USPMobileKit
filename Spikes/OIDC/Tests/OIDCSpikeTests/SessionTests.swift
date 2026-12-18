@@ -1,7 +1,7 @@
 import XCTest
 @testable import OIDCSpike
 
-@MainActor private final class Fake: Credentials {
+@MainActor final class Fake: Credentials {
     var current: String? = "initial"
     var expiration: Date? = .distantFuture
     var nextExpiration: Date? = .distantFuture

@@ -1,7 +1,7 @@
 import Foundation
 
-enum SessionError: Error, Equatable {
-    case signedOut, invalidGrant, unavailable, invalidConfiguration, storage, http(Int)
+public enum SessionError: Error, Equatable {
+    case signedOut, invalidGrant, unavailable, invalidConfiguration, invalidRequest, storage, http(Int)
 }
 
 @MainActor protocol Credentials {
@@ -91,15 +91,21 @@ final class Session {
     }
 
     func read(_ send: Read) async throws -> Data {
+        try await execute(retryUnauthorized: true, send).data
+    }
+
+    func execute(retryUnauthorized: Bool, _ send: Read) async throws -> APIResponse {
+        try Task.checkCancellation()
         var token = try await access()
         for attempt in 0...1 {
             try Task.checkCancellation()
             guard active else { throw SessionError.signedOut }
             guard valid else { throw SessionError.unavailable }
             let (data, status) = try await send(token)
+            try Task.checkCancellation()
             guard active else { throw SessionError.signedOut }
-            if (200..<300).contains(status) { return data }
-            guard status == 401, attempt == 0 else { throw SessionError.http(status) }
+            if (200..<300).contains(status) { return APIResponse(status: status, data: data) }
+            guard retryUnauthorized, status == 401, attempt == 0 else { throw SessionError.http(status) }
             token = try await access(rejected: token)
         }
         throw SessionError.unavailable
