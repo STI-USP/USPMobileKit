@@ -69,13 +69,20 @@ public final class Pilot {
     private let client: String
     private let redirect: URL
     private let api: AuthenticatedAPI
+    private let devices: DeviceRegistry?
+    private let onEnd: (@MainActor () -> Void)?
+    private var signingOut = false
     private let store: SessionStore
     private var session: Session?
     private weak var profileSource: AppCredentials?
     private var flow: OIDExternalUserAgentSession?
     private var attempt: UUID?
 
-    public init(issuer: URL, client: String, redirect: URL, api: URL) throws {
+    public convenience init(issuer: URL, client: String, redirect: URL, api: URL) throws {
+        try self.init(issuer: issuer, client: client, redirect: redirect, api: api, devices: nil)
+    }
+
+    public init(issuer: URL, client: String, redirect: URL, api: URL, devices: DeviceConfiguration?) throws {
         for url in [issuer, api] {
             guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
                   parts.scheme == "https", parts.host?.isEmpty == false,
@@ -90,13 +97,25 @@ public final class Pilot {
         self.issuer = issuer
         self.client = client
         self.redirect = redirect
-        self.api = AuthenticatedAPI(base: api)
+        let network = AuthenticatedAPI(base: api)
+        self.api = network
+        self.onEnd = devices?.onTokenRemovalRequired
+        if let devices {
+            guard api.query == nil, let support = FileManager.default.urls(
+                for: .applicationSupportDirectory, in: .userDomainMask).first else {
+                throw SessionError.invalidConfiguration
+            }
+            self.devices = DeviceRegistry(configuration: devices, api: network,
+                                          directory: support.appendingPathComponent("USP.OIDCSpike"))
+        } else {
+            self.devices = nil
+        }
         let scope = SessionScope(issuer: issuer, client: client, redirect: redirect, api: api)
         store = try SessionStore(scope: scope, storage: Vault(account: scope.account))
         if let restored = try store.restoreSession() {
             let credentials = AppCredentials(restored.state, store: store, restored: true, subject: restored.subject)
             profileSource = credentials
-            session = Session(credentials)
+            session = Session(credentials, onEnd: onEnd)
         }
     }
 
@@ -121,7 +140,7 @@ public final class Pilot {
     }
 
     public func login(from presenter: UIViewController, additionalScopes: [String]) async throws {
-        guard attempt == nil, session == nil else { throw SessionError.invalidConfiguration }
+        guard !signingOut, attempt == nil, session == nil else { throw SessionError.invalidConfiguration }
         let id = UUID()
         attempt = id
         defer { if attempt == id { attempt = nil; flow = nil } }
@@ -147,7 +166,7 @@ public final class Pilot {
         let credentials = AppCredentials(state, store: store)
         try credentials.save()
         profileSource = credentials
-        session = Session(credentials)
+        session = Session(credentials, onEnd: onEnd)
     }
 
     public func resume(_ url: URL) -> Bool {
@@ -170,12 +189,26 @@ public final class Pilot {
         return try await api.send(operation, path: path, query: query, session: session)
     }
 
-    /// Ends local access even if the server cannot confirm refresh token revocation.
+    /// Call after login or restoration and whenever the host receives a new FCM token.
+    public func registerDevice(fcmToken: String) async throws {
+        guard let devices else { throw DeviceError.notConfigured }
+        guard let session else { throw SessionError.signedOut }
+        defer { if !session.active && self.session === session { self.session = nil } }
+        try await devices.register(token: fcmToken, session: session)
+    }
+
+    /// With device registration enabled, attempts deactivation before revocation.
     /// This does not end the browser SSO session.
     public func revokeAndLogout() async throws {
         guard let current = session, current.active else { throw RevocationError.noSession }
+        signingOut = true
         session = nil
-        try await current.revokeAndLogout()
+        defer { signingOut = false }
+        if let devices {
+            try await devices.revokeAndLogout(session: current)
+        } else {
+            try await current.revokeAndLogout()
+        }
     }
 
     public func logoutLocally() throws {

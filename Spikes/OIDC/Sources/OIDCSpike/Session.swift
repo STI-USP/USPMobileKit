@@ -21,8 +21,10 @@ final class Session {
     private(set) var active = true
 
     private let now: () -> Date
+    private let onEnd: (@MainActor () -> Void)?
 
-    init(_ credentials: Credentials, now: @escaping () -> Date = Date.init) {
+    init(_ credentials: Credentials, onEnd: (@MainActor () -> Void)? = nil, now: @escaping () -> Date = Date.init) {
+        self.onEnd = onEnd
         self.credentials = credentials
         self.now = now
     }
@@ -35,6 +37,7 @@ final class Session {
     func revokeAndLogout() async throws {
         guard active else { throw RevocationError.noSession }
         active = false
+        defer { onEnd?() }
         let rotation = pending?.task
         var cleanupFailed = false
         do { try credentials.clear() } catch { cleanupFailed = true }
@@ -49,7 +52,9 @@ final class Session {
     }
 
     func logout() throws {
+        guard active else { return }
         active = false
+        defer { onEnd?() }
         pending?.task.cancel()
         try credentials.clear()
     }

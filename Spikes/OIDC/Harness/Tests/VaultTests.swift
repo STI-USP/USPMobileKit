@@ -2,6 +2,24 @@ import XCTest
 @testable import OIDCSpike
 
 final class VaultTests: XCTestCase {
+    @MainActor func testDeviceRegistrationIsOptionalAndRequiresLogin() async throws {
+        let issuer = URL(string: "https://issuer.invalid")!
+        let redirect = URL(string: "test.app:/callback")!
+        let api = URL(string: "https://api.invalid/mobile")!
+        let client = UUID().uuidString
+        let basic = try Pilot(issuer: issuer, client: client, redirect: redirect, api: api)
+        let config = DeviceConfiguration(app: "test", version: "1") { XCTFail() }
+        let enabled = try Pilot(issuer: issuer, client: client, redirect: redirect, api: api, devices: config)
+        do {
+            try await basic.registerDevice(fcmToken: "example")
+            XCTFail()
+        } catch { XCTAssertEqual(error as? DeviceError, .notConfigured) }
+        do {
+            try await enabled.registerDevice(fcmToken: "example")
+            XCTFail()
+        } catch { XCTAssertEqual(error as? SessionError, .signedOut) }
+    }
+
     func testKeychainRotationAndRemoval() throws {
         let vault = Vault(account: UUID().uuidString)
         defer { try? vault.clear() }

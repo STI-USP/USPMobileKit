@@ -47,6 +47,27 @@ Use `.post(json:)`, `.put(json:)` ou `.patch(json:)` com Data produzido por JSON
 
 Apenas GET pode ser repetido uma vez após 401. O coordenador não reenvia escritas. Em caso de falha, confirme o resultado no backend antes de decidir se cabe uma nova operação. Consulte o [contrato de erros e limites](../../docs/iterations/17-authenticated-networking/walkthrough.md).
 
+## Registro opcional de dispositivos
+
+Para o piloto com push, use o inicializador abaixo desde a abertura do app, inclusive na restauração. A URL base deve estar livre de query. O exemplo pressupõe que o app fornece a versão, a identificação da aplicação e uma função para solicitar a exclusão do token no Firebase.
+
+```swift
+let devices = DeviceConfiguration(app: appID, version: appVersion) {
+    solicitarExclusaoDoTokenFCM()
+}
+let pilot = try Pilot(issuer: issuer, client: clientID, redirect: redirectURL,
+                      api: apiBaseURL, devices: devices)
+if !pilot.hasLocalSession {
+    try await pilot.login(from: presenter)
+}
+// Separar falha de push de falha de autenticação.
+try await pilot.registerDevice(fcmToken: tokenAtual)
+```
+
+O aplicativo deve obter o token atual depois da autenticação ou restauração e chamar registerDevice novamente quando o Firebase entregar outro token. Se o token chegar antes da sessão, consultar o valor atual após o login. Repetir explicitamente em caso de erro transitório. A biblioteca não importa Firebase e não grava o token FCM.
+
+Para desvincular a instalação antes de revogar, aguarde `try await pilot.revokeAndLogout()`. A saída local não desativa a instalação no servidor. O callback de remoção só notifica o app. O app deve acompanhar a conclusão da exclusão no Firebase antes de iniciar outra conta. Evite capturar o piloto fortemente no callback. Veja o [contrato experimental e os limites de homologação](../../docs/iterations/19-device-registration/walkthrough.md).
+
 ## Verificação
 
 Na raiz do repositório, execute `swift test --package-path Spikes/OIDC` para os testes de sessão no macOS. No diretório deste pacote, execute o esquema OIDCSpike em um simulador iOS para incluir AppAuth. Para o Keychain, execute o teste hospedado descrito no walkthrough. Veja [evidências e limitações](../../docs/iterations/14-oidc-spike/walkthrough.md).
