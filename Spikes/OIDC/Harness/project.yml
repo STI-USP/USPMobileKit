@@ -8,6 +8,7 @@ packages:
 settings:
   base:
     GENERATE_INFOPLIST_FILE: YES
+    USP_AUTH_MODE: oidc
     SWIFT_VERSION: "5.0"
 targets:
   Host:
@@ -17,6 +18,7 @@ targets:
     info:
       path: Generated/Info.plist
       properties:
+        USPAuthMode: $(USP_AUTH_MODE)
         CFBundleDisplayName: e-Card OIDC
         UILaunchScreen: {}
         CFBundleURLTypes:

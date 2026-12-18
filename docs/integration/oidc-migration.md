@@ -27,6 +27,29 @@ rg -n 'USPAuthService|wsuserid|currentWSUserId|userData|oauthToken|startWithToke
 - Registre redirects no provedor e na variante. Encaminhe URLs recebidas pela cena, inclusive na abertura por link, para o método resume da instância. Se retornar false, preserve o roteamento dos outros recursos. Não registre URLs de retorno nem requisições de saída.
 - O aplicativo é client público. Não inclua client secret. O acesso exige nova autorização do usuário na migração. Credenciais antigas não são convertidas. O navegador pode aproveitar SSO existente.
 
+### Selecionar o fluxo por variante
+
+Aplicativos que utilizam somente OAuth1 podem manter USPAuthKit como antes. Nas variantes em transição, vincule os dois produtos e retenha uma [USPAuthSelection](../../Sources/USPOIDCKit/USPAuthSelection.swift) por configuração no MainActor. Use o valor exato `oauth1` ou `oidc` definido no bundle antes de acessar o singleton, restaurar a sessão ou registrar push. Cada fábrica deve fazer toda a inicialização do respectivo serviço.
+
+```swift
+import USPAuthKit
+import USPOIDCKit
+import Foundation
+
+@MainActor
+func selectAuth(bundle: Bundle, legacy: () -> USPAuthService?, modern: () -> USPAuthClient?) -> USPAuthSelection? {
+    USPAuthSelection(mode: bundle.object(forInfoDictionaryKey: "USPAuthMode") as? String,
+                     makeOAuth1: legacy, makeOIDC: modern)
+}
+```
+
+Em Objective-C, importe os dois módulos e use `initWithMode:makeOAuth1:makeOIDC:`. O [teste do consumidor](../../Spikes/OIDC/Harness/Tests/ObjectiveCClientTests.m) mostra o seletor. Uma configuração ausente ou desconhecida não executa nenhuma fábrica. Se a fábrica escolhida retornar nil, bloqueie a entrada e corrija a configuração. Nunca use o outro serviço como valor padrão.
+
+- Encaminhe a URL para `selection.resume`. Preserve o roteamento do app se retornar false.
+- Use apenas a propriedade ativa, `oauth1` ou `oidc`, para entrada, verificação e saída. Trate cancelamento, 401, 403 e falhas de rede dentro do fluxo escolhido. A seleção não troca de modo ao sair.
+- Mantenha um único registrador de push. As APIs avançadas de dispositivos do Pilot exigem composição própria. O seletor não registra dispositivos nem converte tokens.
+- Para trocar de variante, encerre a sessão anterior, concilie a associação de push e limpe os dados da conta antes de liberar a próxima variante. Exija novo login. Se a limpeza estiver pendente, bloqueie a retomada. O seletor não persiste o modo anterior nem apaga sessões por conta própria.
+
 ## 3. Trocar o fluxo de sessão
 
 | Dependência atual | Integração proposta | Critério de aceite |

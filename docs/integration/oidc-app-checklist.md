@@ -23,6 +23,7 @@ Crie uma linha por operação, inclusive acessos fora da tela de login.
 
 ## Evidências para aprovação
 
+- [ ] Modo definido no bundle, inicialização exclusiva do serviço escolhido e bloqueio após falha sem alternar o fluxo.
 - [ ] Instalação limpa, atualização de versão legada e retorno após cancelamento.
 - [ ] Callback correto por variante, rejeição de state incorreto e ausência de logs sensíveis.
 - [ ] Login, restauração, perfil, vínculos ausentes e múltiplos, claims obrigatórias ausentes.

@@ -1,4 +1,5 @@
 #import <XCTest/XCTest.h>
+@import USPAuthKit;
 @import USPOIDCKit;
 
 @interface ObjectiveCClientTests : XCTestCase
@@ -15,5 +16,21 @@
     XCTAssertNil(client);
     XCTAssertNotNil(error);
     XCTAssertFalse([USPVerifiedIdentity instancesRespondToSelector:NSSelectorFromString(@"wsuserid")]);
+}
+
+- (void)testOAuth1VariantDoesNotStartOIDCOrConsumeRedirect {
+    __block NSUInteger calls = 0;
+    USPAuthSelection *selection = [[USPAuthSelection alloc] initWithMode:@"oauth1" makeOAuth1:^{
+        calls++;
+        NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:NSUUID.UUID.UUIDString];
+        return [[USPAuthService alloc] initWithUserDefaults:defaults];
+    } makeOIDC:^USPAuthClient *{
+        XCTFail(@"OAuth1 must not initialize OIDC");
+        return nil;
+    }];
+    XCTAssertEqual(calls, 1u);
+    XCTAssertNotNil(selection.oauth1);
+    XCTAssertNil(selection.oidc);
+    XCTAssertFalse([selection resume:[NSURL URLWithString:@"br.usp.tests.ecardoidc:/login"]]);
 }
 @end

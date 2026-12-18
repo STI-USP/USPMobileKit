@@ -1,4 +1,5 @@
 import SwiftUI
+import USPAuthKit
 import USPOIDCKit
 
 struct PilotSettings: Decodable {
@@ -11,6 +12,18 @@ struct PilotSettings: Decodable {
 
     static let loginURL = URL(string: "br.usp.tests.ecardoidc:/login")!
     static let logoutURL = URL(string: "br.usp.tests.ecardoidc:/logout")!
+
+    @MainActor static func makeClient(in bundle: Bundle) throws -> USPAuthClient {
+        guard let file = bundle.url(forResource: "Pilot.local", withExtension: "json") else {
+            throw SessionError.invalidConfiguration
+        }
+        let settings = try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
+        try settings.validate()
+        return try USPAuthClient(issuer: settings.issuer, client: settings.clientID,
+            redirect: loginURL, protectedGET: settings.protectedGET,
+            scopes: settings.additionalScopes, numberClaim: settings.numberClaim,
+            affiliationsClaim: settings.affiliationsClaim)
+    }
 
     func validate() throws {
         for url in [issuer, protectedGET] {
@@ -30,28 +43,31 @@ final class PilotModel: ObservableObject {
     @Published private(set) var local = false
     @Published private(set) var profile = ""
     @Published private(set) var configured = false
-    private var provider: USPAuthClient?
+    private let selection: USPAuthSelection?
+    private var provider: USPAuthClient? { selection?.oidc }
+    var legacy: Bool { selection?.oauth1 != nil }
     let presenter = UIViewController()
 
-    init() {
-        guard let file = Bundle.main.url(forResource: "Pilot.local", withExtension: "json") else { return }
-        do {
-            let settings = try JSONDecoder().decode(PilotSettings.self, from: Data(contentsOf: file))
-            try settings.validate()
-            let client = try USPAuthClient(issuer: settings.issuer, client: settings.clientID,
-                redirect: PilotSettings.loginURL, protectedGET: settings.protectedGET,
-                scopes: settings.additionalScopes, numberClaim: settings.numberClaim,
-                affiliationsClaim: settings.affiliationsClaim)
-            provider = client
-            local = client.hasLocalSession
+    init(bundle: Bundle = .main) {
+        let mode = bundle.object(forInfoDictionaryKey: "USPAuthMode") as? String
+        selection = USPAuthSelection(mode: mode, makeOAuth1: {
+            guard let defaults = UserDefaults(suiteName: "br.usp.tests.oidcspike.oauth1") else { return nil }
+            return USPAuthService(userDefaults: defaults)
+        }, makeOIDC: {
+            try? PilotSettings.makeClient(in: bundle)
+        })
+        if let provider {
+            local = provider.hasLocalSession
             configured = true
             status = local ? "Sessão restaurada. Verifique o acesso." : "Pronto para entrar"
-        } catch {
-            status = "Falha ao abrir a configuração ou a sessão local."
+        } else if legacy {
+            status = "OAuth1 selecionado em ambiente isolado. Login real desabilitado."
+        } else {
+            status = "Modo ou configuração de autenticação indisponível."
         }
     }
 
-    func resume(_ url: URL) { _ = provider?.resume(url) }
+    func resume(_ url: URL) { _ = selection?.resume(url) }
 
     func verify(_ policy: LoginPolicy) async {
         guard !busy, let provider else { return }
@@ -133,14 +149,14 @@ struct Host: App {
                                 Button("Encerrar também o SSO", role: .destructive) { confirmSSO = true }
                             }
                         }
-                    } else {
+                    } else if !model.legacy {
                         Section("Preparação") {
-                            Text("Confira Pilot.local.json na pasta Host e gere o projeto novamente com XcodeGen.")
+                            Text("Confira USP_AUTH_MODE e Pilot.local.json na pasta Host e gere o projeto novamente com XcodeGen.")
                         }
                     }
                 }
                 .disabled(model.busy)
-                .navigationTitle("Piloto OIDC")
+                .navigationTitle("Piloto de autenticação")
                 .background(PresentationAnchor(controller: model.presenter))
                 .confirmationDialog("A saída pode afetar outros apps da USP.", isPresented: $confirmSSO,
                                     titleVisibility: .visible) {

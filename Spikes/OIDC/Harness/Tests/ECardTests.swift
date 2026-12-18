@@ -145,4 +145,36 @@ final class ECardTests: XCTestCase {
         await fulfillment(of: [verified, revoked], timeout: 2)
         XCTAssertEqual(client.reads, 0)
     }
+
+    func testOIDCDenialAndLogoutKeepSelectedClient() async throws {
+        let selection = try XCTUnwrap(USPAuthSelection(mode: "oidc", makeOAuth1: {
+            XCTFail("Unexpected OAuth1 fallback")
+            return nil
+        }, makeOIDC: { self.bridge }))
+        XCTAssertTrue(selection.resume(PilotSettings.loginURL))
+        XCTAssertFalse(selection.resume(PilotSettings.logoutURL))
+        client.denied = true
+        let selected = try XCTUnwrap(selection.oidc)
+        do {
+            _ = try await selected.verify(from: UIViewController())
+            XCTFail("Expected denial")
+        } catch {
+            XCTAssertEqual(error as? SessionError, .http(403))
+        }
+        try selected.logoutLocally()
+        XCTAssertTrue(selection.oidc === bridge)
+        XCTAssertNil(selection.oauth1)
+        XCTAssertFalse(client.hasLocalSession)
+    }
+
+    func testHostRespectsBundledModeWithoutFallback() {
+        let model = PilotModel()
+        let mode = Bundle.main.object(forInfoDictionaryKey: "USPAuthMode") as? String
+        XCTAssertTrue(mode == "oidc" || mode == "oauth1")
+        XCTAssertEqual(model.legacy, mode == "oauth1")
+        if model.legacy || Bundle.main.url(forResource: "Pilot.local", withExtension: "json") == nil {
+            XCTAssertFalse(model.configured)
+            XCTAssertFalse(model.local)
+        }
+    }
 }

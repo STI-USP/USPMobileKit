@@ -85,6 +85,10 @@ O aplicativo deve obter o token atual depois da autenticação ou restauração 
 
 Para desvincular a instalação antes de revogar, aguarde `try await pilot.revokeAndLogout()`. A saída local não desativa a instalação no servidor. O callback de remoção só notifica o app. O app deve acompanhar a conclusão da exclusão no Firebase antes de iniciar outra conta. Evite capturar o piloto fortemente no callback. Veja o [contrato experimental e os limites de homologação](../../docs/iterations/19-device-registration/walkthrough.md).
 
+## Seleção de autenticação no host
+
+O XcodeGen injeta `USP_AUTH_MODE` em `USPAuthMode` no Info.plist. A variante padrão `oidc` lê Pilot.local.json. Sem configuração válida o acesso permanece bloqueado. Para verificar a composição legada, acrescente `USP_AUTH_MODE=oauth1` ao comando xcodebuild do [roteiro](../../docs/iterations/22-oidc-migration/ecard.md). O host cria USPAuthService com UserDefaults isolado e exibe o modo escolhido. Essa variante não inicia login real, lê configuração OIDC ou registra push. A seleção é fixa durante a execução.
+
 ## Piloto e-Card USP
 
 O [guia de migração](../../docs/integration/oidc-migration.md) descreve a preparação dos consumidores. O [roteiro do e-Card](../../docs/iterations/22-oidc-migration/ecard.md) contém os redirects atuais, a configuração local, a ponte Objective-C e a verificação com os headers do app. A tela do host exige uma leitura protegida e número USP explícito. Não emite cartões. Sem Pilot.local.json, não inicia login.
