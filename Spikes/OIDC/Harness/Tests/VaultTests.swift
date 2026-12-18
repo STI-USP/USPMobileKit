@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import OIDCSpike
 
 final class VaultTests: XCTestCase {
@@ -18,6 +19,19 @@ final class VaultTests: XCTestCase {
             try await enabled.registerDevice(fcmToken: "example")
             XCTFail()
         } catch { XCTAssertEqual(error as? SessionError, .signedOut) }
+    }
+
+    @MainActor func testSSORequiresAnActiveSession() async throws {
+        let pilot = try Pilot(issuer: URL(string: "https://issuer.invalid")!,
+                              client: UUID().uuidString, redirect: URL(string: "test.app:/callback")!,
+                              api: URL(string: "https://api.invalid/mobile")!)
+        let redirect = URL(string: "test.app:/signed-out")!
+        do {
+            _ = try await pilot.logoutIncludingSSO(from: UIViewController(), postLogoutRedirect: redirect)
+            XCTFail()
+        } catch { XCTAssertEqual(error as? RevocationError, .noSession) }
+        XCTAssertFalse(pilot.resume(redirect))
+        XCTAssertFalse(pilot.hasLocalSession)
     }
 
     func testKeychainRotationAndRemoval() throws {

@@ -13,6 +13,14 @@ final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
 }
 
+func trustedProviderEndpoint(_ url: URL, issuer: URL) -> Bool {
+    guard url.scheme == "https", issuer.scheme == "https",
+          let host = url.host, !host.isEmpty, host.lowercased() == issuer.host?.lowercased(),
+          (url.port ?? 443) == (issuer.port ?? 443),
+          url.user == nil, url.password == nil, url.fragment == nil else { return false }
+    return true
+}
+
 struct Revocation {
     let issuer: URL
     let client: String
@@ -20,10 +28,7 @@ struct Revocation {
 
     func send(token: String, using transport: (URLRequest) async throws -> Int = post) async throws {
         guard let endpoint, let url = URL(string: endpoint),
-              url.scheme == "https", issuer.scheme == "https",
-              let host = url.host, !host.isEmpty, host.lowercased() == issuer.host?.lowercased(),
-              (url.port ?? 443) == (issuer.port ?? 443),
-              url.user == nil, url.password == nil, url.fragment == nil,
+              trustedProviderEndpoint(url, issuer: issuer),
               !token.isEmpty else { throw RevocationError.endpointUnavailable }
 
         let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")

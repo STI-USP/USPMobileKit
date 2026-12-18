@@ -72,6 +72,7 @@ public final class Pilot {
     private let devices: DeviceRegistry?
     private let onEnd: (@MainActor () -> Void)?
     private var signingOut = false
+    private var browserLogout: BrowserLogout?
     private let store: SessionStore
     private var session: Session?
     private weak var profileSource: AppCredentials?
@@ -129,10 +130,11 @@ public final class Pilot {
     }
 
     static func request(config: OIDServiceConfiguration, client: String, redirect: URL,
-                        additionalScopes: [String] = []) -> OIDAuthorizationRequest {
+                        additionalScopes: [String] = [], policy: LoginPolicy = .shared) -> OIDAuthorizationRequest {
         OIDAuthorizationRequest(configuration: config, clientId: client,
             clientSecret: nil, scopes: [OIDScopeOpenID, OIDScopeProfile] + additionalScopes, redirectURL: redirect,
-            responseType: OIDResponseTypeCode, additionalParameters: nil)
+            responseType: OIDResponseTypeCode,
+            additionalParameters: policy == .reauthenticate ? ["prompt": "login"] : nil)
     }
 
     public func login(from presenter: UIViewController) async throws {
@@ -140,6 +142,11 @@ public final class Pilot {
     }
 
     public func login(from presenter: UIViewController, additionalScopes: [String]) async throws {
+        try await login(from: presenter, policy: .shared, additionalScopes: additionalScopes)
+    }
+
+    public func login(from presenter: UIViewController, policy: LoginPolicy,
+                      additionalScopes: [String] = []) async throws {
         guard !signingOut, attempt == nil, session == nil else { throw SessionError.invalidConfiguration }
         let id = UUID()
         attempt = id
@@ -153,7 +160,8 @@ public final class Pilot {
         guard attempt == id else { throw SessionError.signedOut }
         guard config.issuer == issuer, config.authorizationEndpoint.scheme == "https",
               config.tokenEndpoint.scheme == "https" else { throw SessionError.invalidConfiguration }
-        let request = Self.request(config: config, client: client, redirect: redirect, additionalScopes: additionalScopes)
+        let request = Self.request(config: config, client: client, redirect: redirect,
+                                   additionalScopes: additionalScopes, policy: policy)
         let state: OIDAuthState = try await withCheckedThrowingContinuation { result in
             flow = OIDAuthState.authState(byPresenting: request, presenting: presenter) { state, _ in
                 if let state { result.resume(returning: state) }
@@ -170,6 +178,7 @@ public final class Pilot {
     }
 
     public func resume(_ url: URL) -> Bool {
+        if let browserLogout { return browserLogout.resume(url) }
         guard let flow else { return false }
         do {
             try flow.resumeExternalUserAgentFlow(url)
@@ -204,6 +213,27 @@ public final class Pilot {
         signingOut = true
         session = nil
         defer { signingOut = false }
+        try await close(current)
+    }
+
+    /// Explicitly requests provider logout. May affect other apps sharing browser cookies.
+    public func logoutIncludingSSO(from presenter: UIViewController,
+                                   postLogoutRedirect: URL) async throws -> SSOLogoutResult {
+        guard let current = session, current.active, let source = profileSource else {
+            throw RevocationError.noSession
+        }
+        signingOut = true
+        session = nil
+        let browser = BrowserLogout()
+        browserLogout = browser
+        defer { browserLogout = nil; signingOut = false }
+        return await browser.run(configuration: source.state.lastAuthorizationResponse.request.configuration,
+            issuer: issuer, hint: source.state.lastTokenResponse?.idToken, redirect: postLogoutRedirect,
+            applicationLogout: { try await self.close(current) },
+            makeAgent: { OIDExternalUserAgentIOS(presenting: presenter, prefersEphemeralSession: false) })
+    }
+
+    private func close(_ current: Session) async throws {
         if let devices {
             try await devices.revokeAndLogout(session: current)
         } else {
@@ -212,6 +242,7 @@ public final class Pilot {
     }
 
     public func logoutLocally() throws {
+        browserLogout?.cancel()
         attempt = nil
         flow?.cancel()
         flow = nil

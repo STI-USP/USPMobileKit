@@ -12,7 +12,24 @@ let response = try await pilot.read()
 try await pilot.revokeAndLogout()
 ```
 
-Em nova abertura, o inicializador tenta restaurar a sessão. A propriedade `hasLocalSession` indica somente a presença de estado local. A API pode exigir renovação. A [política de restauração](../../docs/iterations/15-secure-session/walkthrough.md) descreve migração e recuperação de falhas. Encaminhe o retorno externo para pilot.resume(url) quando o navegador exigir. Para sair apenas no dispositivo, use `try pilot.logoutLocally()`. A saída com revogação tenta invalidar o refresh token, preservando o SSO do navegador. Consulte os [resultados de revogação e a política de expiração](../../docs/iterations/16-token-lifecycle/walkthrough.md). Não use em produção.
+Em nova abertura, o inicializador tenta restaurar a sessão. A propriedade `hasLocalSession` indica somente a presença de estado local. A API pode exigir renovação. A [política de restauração](../../docs/iterations/15-secure-session/walkthrough.md) descreve migração e recuperação de falhas. Encaminhe o retorno externo para pilot.resume(url) quando o navegador exigir. Para sair apenas no dispositivo, use `try pilot.logoutLocally()`. A saída com revogação tenta invalidar o refresh token sem abrir o navegador para encerrar o SSO. Consulte os [resultados de revogação e a política de expiração](../../docs/iterations/16-token-lifecycle/walkthrough.md). Não use em produção.
+
+## Login e saída compartilhada
+
+O login padrão permite aproveitar a sessão do navegador. Para solicitar nova autenticação quando o piloto estiver sem sessão local, use `try await pilot.login(from: presenter, policy: .reauthenticate)`. A opção envia prompt=login ao provedor.
+
+Escolha uma ação de saída por vez. Use `logoutLocally()` para limpeza no aparelho, `revokeAndLogout()` para tentar também desativar o dispositivo configurado e revogar o refresh token, ou a operação abaixo quando o usuário escolher explicitamente encerrar a sessão compartilhada. Ela já inclui a saída do aplicativo.
+
+```swift
+let result = try await pilot.logoutIncludingSSO(
+    from: presenter,
+    postLogoutRedirect: registeredLogoutURL
+)
+let appOutcome = result.application
+let browserOutcome = result.browser
+```
+
+Use uma URL de retorno fixa da variante, cadastrada no Keycloak e no app, com caminho e sem query ou fragmento. Encaminhe o retorno externo para `pilot.resume(url)`. O resultado .returned indica um callback correlacionado. Não garante saída imediata dos outros aplicativos. Cancelar o navegador não restaura a sessão local. Não registre o pedido de logout ou sua URL em logs. Consulte a [matriz de resultados e homologação](../../docs/iterations/20-logout-sso/walkthrough.md).
 
 ## Perfil institucional
 
