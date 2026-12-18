@@ -1,0 +1,8 @@
+{
+  "issuer": "https://issuer.invalid/realms/hml",
+  "clientID": "example-public-client",
+  "protectedGET": "https://api.invalid/consulta",
+  "additionalScopes": [],
+  "numberClaim": "numeroUSP",
+  "affiliationsClaim": "vinculos"
+}

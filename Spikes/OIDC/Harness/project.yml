@@ -3,6 +3,8 @@ options:
   deploymentTarget:
     iOS: "15.0"
 packages:
+  USPMobileKit:
+    path: ../../..
   OIDCSpike:
     path: ..
 settings:
@@ -14,10 +16,20 @@ targets:
     type: application
     platform: iOS
     sources: [Host]
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Piloto OIDC
+        UILaunchScreen: {}
+        CFBundleURLTypes:
+          - CFBundleURLName: br.usp.tests.oidcspike
+            CFBundleURLSchemes: [br.usp.tests.oidcspike]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: br.usp.tests.oidcspike
     dependencies:
       - package: OIDCSpike
+      - package: USPMobileKit
+        product: USPAuthKit
   VaultTests:
     type: bundle.unit-test
     platform: iOS
@@ -27,6 +39,8 @@ targets:
     dependencies:
       - target: Host
       - package: OIDCSpike
+      - package: USPMobileKit
+        product: USPAuthKit
 schemes:
   OIDCHarness:
     build:

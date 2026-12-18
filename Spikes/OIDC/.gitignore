@@ -1,3 +1,5 @@
 .build/
 .swiftpm/
 Harness/OIDCHarness.xcodeproj/
+Harness/Host/Pilot.local.json
+Harness/Generated/

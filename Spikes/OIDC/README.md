@@ -85,6 +85,10 @@ O aplicativo deve obter o token atual depois da autenticação ou restauração 
 
 Para desvincular a instalação antes de revogar, aguarde `try await pilot.revokeAndLogout()`. A saída local não desativa a instalação no servidor. O callback de remoção só notifica o app. O app deve acompanhar a conclusão da exclusão no Firebase antes de iniciar outra conta. Evite capturar o piloto fortemente no callback. Veja o [contrato experimental e os limites de homologação](../../docs/iterations/19-device-registration/walkthrough.md).
 
+## Piloto do Cardápio
+
+O [host de homologação](../../docs/iterations/21-cardapio-pilot/walkthrough.md) inclui o adaptador do contrato AuthenticationProviding, uma tela de login, consulta protegida e saída e um script para conferir compatibilidade com o checkout do Cardápio. Sem Pilot.local.json o host mostra instruções e não inicia autenticação. O arquivo de exemplo contém apenas destinos inválidos.
+
 ## Verificação
 
 Na raiz do repositório, execute `swift test --package-path Spikes/OIDC` para os testes de sessão no macOS. No diretório deste pacote, execute o esquema OIDCSpike em um simulador iOS para incluir AppAuth. Para o Keychain, execute o teste hospedado descrito no walkthrough. Veja [evidências e limitações](../../docs/iterations/14-oidc-spike/walkthrough.md).
