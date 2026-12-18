@@ -1,5 +1,5 @@
 import XCTest
-@testable import OIDCSpike
+@testable import USPOIDCKit
 
 final class RevocationTests: XCTestCase {
     private func request(_ endpoint: String?) -> Revocation {

@@ -3,6 +3,7 @@
 // USPMobileKit — infraestrutura compartilhada para apps iOS da STI/USP.
 //
 // Products independentes:
+//   • USPOIDCKit          — OIDC experimental para homologação
 //   • USPAuthKit          — autenticação OAuth 1.0a
 //   • USPObservabilityKit — instrumentação de requests (Mobile API Observability Contract)
 //   • USPJourneyKit       — jornadas funcionais e integração Firebase
@@ -34,6 +35,8 @@ let package = Package(
       targets: ["USPAuthKit"]
     ),
 
+    .library(name: "USPOIDCKit", targets: ["USPOIDCKit"]),
+
     // ─── Observabilidade ───────────────────────────────────────────────────────
     .library(
       name: "USPObservabilityKit",
@@ -45,7 +48,19 @@ let package = Package(
 
     .library(name: "USPJourneyKit", targets: ["USPJourneyKit"]),
   ],
+  dependencies: [
+    .package(url: "https://github.com/openid/AppAuth-iOS.git", exact: "3.1.0")
+  ],
   targets: [
+    .target(
+      name: "USPOIDCKit",
+      dependencies: [
+        "USPAuthKit",
+        .product(name: "AppAuth", package: "AppAuth-iOS", condition: .when(platforms: [.iOS]))
+      ],
+      swiftSettings: [.swiftLanguageMode(.v5)]
+    ),
+    .testTarget(name: "USPOIDCKitTests", dependencies: ["USPOIDCKit"]),
     .target(
       name: "USPJourneyKit",
       resources: [.process("PrivacyInfo.xcprivacy")],
@@ -123,7 +138,7 @@ let package = Package(
     ),
     .testTarget(
       name: "USPMobileKitCompatibilityTests",
-      dependencies: ["USPAuthKit", "USPObservabilityKit", "USPJourneyKit"],
+      dependencies: ["USPAuthKit", "USPObservabilityKit", "USPJourneyKit", "USPOIDCKit"],
       path: "Tests/USPMobileKitCompatibilityTests"
     ),
 

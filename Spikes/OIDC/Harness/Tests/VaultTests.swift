@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-@testable import OIDCSpike
+@testable import USPOIDCKit
 
 final class VaultTests: XCTestCase {
     @MainActor func testDeviceRegistrationIsOptionalAndRequiresLogin() async throws {

@@ -2,25 +2,24 @@
 
 Infraestrutura compartilhada para os aplicativos iOS da STI/USP.
 
-**Compatibilidade** — Esta revisão eleva o mínimo de iOS 14 para 15 em todos os produtos. O [experimento OIDC](Spikes/OIDC/README.md) tem manifesto próprio e não altera o fluxo OAuth1 do USPAuthKit.
-
-O repositório hospeda **products SPM independentes** — cada aplicativo importa somente os módulos de que precisa. A resolução SwiftPM considera as dependências declaradas pelo pacote, inclusive Firebase; somente USPJourneyKit as vincula ao target iOS.
+**Compatibilidade** — iOS 15 ou superior. O [USPOIDCKit experimental](Spikes/OIDC/README.md) está disponível para homologação pelo manifesto principal na branch `feature/oidc`. O fluxo OAuth1 do USPAuthKit permanece inalterado.
 
 ```
 USPMobileKit
 ├── USPAuthKit           — autenticação, sessão e perfil USP
+├── USPOIDCKit          — OIDC experimental com AppAuth
 ├── USPObservabilityKit  — observabilidade (Mobile API Observability Contract)
 └── USPJourneyKit        — jornadas funcionais, Analytics e diagnósticos seletivos
 ```
 
-Os módulos podem coexistir no mesmo app, mas **não possuem dependência entre si**. Importar `USPObservabilityKit` não requer `USPAuthKit` e vice-versa.
+USPOIDCKit depende de USPAuthKit para o perfil compartilhado. O SwiftPM resolve AppAuth-iOS 3.1.0 no grafo do pacote, inclusive para consumidores legados. Apenas USPOIDCKit declara vínculo com AppAuth no iOS. Confira a compatibilidade se o app já fixa outra versão.
 
 ---
 
 ## Instalação
 
 O nome do package é **`USPMobileKit`** e os products SPM são
-**`USPAuthKit`**, **`USPObservabilityKit`** e **`USPJourneyKit`**. A URL Git canônica é:
+**`USPAuthKit`**, **`USPOIDCKit`**, **`USPObservabilityKit`** e **`USPJourneyKit`**. A URL Git canônica é:
 
 ```
 https://github.com/STI-USP/USPMobileKit.git

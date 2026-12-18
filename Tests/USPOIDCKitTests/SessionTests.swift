@@ -1,5 +1,5 @@
 import XCTest
-@testable import OIDCSpike
+@testable import USPOIDCKit
 
 @MainActor final class Fake: Credentials {
     var current: String? = "initial"

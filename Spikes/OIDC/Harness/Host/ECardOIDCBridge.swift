@@ -1,5 +1,5 @@
 import UIKit
-import OIDCSpike
+import USPOIDCKit
 
 /// Presentation only. This is neither a wallet Profile nor a credential.
 @objc(ECardOIDCIdentity)

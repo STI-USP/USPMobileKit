@@ -1,7 +1,7 @@
 #if os(iOS)
 import AppAuth
 import XCTest
-@testable import OIDCSpike
+@testable import USPOIDCKit
 
 final class PilotTests: XCTestCase {
     @MainActor func testPublicClientUsesFreshPKCEStateAndNonce() async throws {

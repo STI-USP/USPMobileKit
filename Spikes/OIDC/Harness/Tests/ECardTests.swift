@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-import OIDCSpike
+import USPOIDCKit
 @testable import Host
 
 @MainActor private final class WalletDouble: ECardSession {

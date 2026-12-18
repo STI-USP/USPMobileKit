@@ -1,5 +1,5 @@
 import XCTest
-@testable import OIDCSpike
+@testable import USPOIDCKit
 
 final class IdentityTests: XCTestCase {
     private let issuer = URL(string: "https://issuer.invalid/realm")!

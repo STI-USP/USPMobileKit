@@ -1,5 +1,5 @@
 import UIKit
-import OIDCSpike
+import USPOIDCKit
 import USPAuthKit
 
 @MainActor

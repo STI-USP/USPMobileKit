@@ -2,7 +2,7 @@
 
 **O e-Card USP é o piloto confirmado.** Comece pelo [roteiro do host e-Card](../iterations/22-oidc-migration/ecard.md). A primeira meta é demonstrar login, acesso a um GET protegido e identidade com número USP. A emissão e apresentação de cartões continuam dependentes da API da carteira.
 
-O produto publicado USPAuthKit permanece em OAuth1. OIDCSpike é um pacote experimental para homologação em iOS 15 ou superior. Não existe versão publicada com essa integração. O guia descreve a adoção gradual pelos demais apps, condicionada à homologação do piloto. Para continuar no fluxo atual, consulte a [migração de legado](legacy-migration.md).
+O produto publicado USPAuthKit permanece em OAuth1. USPOIDCKit é um produto experimental para homologação em iOS 15 ou superior. Não existe versão publicada com essa integração. O guia descreve a adoção gradual pelos demais apps, condicionada à homologação do piloto. Para continuar no fluxo atual, consulte a [migração de legado](legacy-migration.md).
 
 ## 1. Levantar o contrato por app
 
@@ -22,7 +22,7 @@ rg -n 'USPAuthService|wsuserid|currentWSUserId|userData|oauthToken|startWithToke
 
 ## 2. Isolar a variante de homologação
 
-- Use Swift tools 6.1, iOS 15+ e um checkout completo desta branch. Adicione o pacote local [Spikes/OIDC](../../Spikes/OIDC/Package.swift) ao target de teste. O manifesto fixa AppAuth 3.1.0 e referencia a raiz por caminho relativo. Vincule USPAuthKit diretamente se consumir seus modelos. Evite resolver a raiz local e uma cópia remota do mesmo módulo no mesmo grafo.
+- Use Swift tools 6.1 e iOS 15+. No Xcode, selecione a branch `feature/oidc` de `https://github.com/STI-USP/USPMobileKit.git` ou um checkout local da [raiz](../../Package.swift). Adicione o produto `USPOIDCKit` ao target de homologação. Para migrar do spike, remova a referência local a Spikes/OIDC e troque `import OIDCSpike` por `import USPOIDCKit`. O manifesto fixa AppAuth 3.1.0. Vincule USPAuthKit diretamente se consumir seus modelos. Evite resolver a raiz local e uma cópia remota do mesmo módulo no mesmo grafo.
 - Mantenha uma instância de Pilot no MainActor por configuração. Escolha o fluxo antes de iniciar a sessão. Não rode dois registradores de push para a mesma instalação nem troque automaticamente para OAuth1 após erro.
 - Registre redirects no provedor e na variante. Encaminhe URLs recebidas pela cena, inclusive na abertura por link, para pilot.resume. Se retornar false, preserve o roteamento dos outros recursos. Não registre URLs de retorno nem requisições de saída.
 - O aplicativo é client público. Não inclua client secret. O acesso exige nova autorização do usuário na migração. Credenciais antigas não são convertidas. O navegador pode aproveitar SSO existente.
@@ -43,7 +43,7 @@ Exemplo de leitura para um app Swift sem push. O chamador mantém o piloto e for
 
 ```swift
 import UIKit
-import OIDCSpike
+import USPOIDCKit
 
 @MainActor
 func verifyAccess(pilot: Pilot, presenter: UIViewController,

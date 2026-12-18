@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-import OIDCSpike
+import USPOIDCKit
 import USPAuthKit
 @testable import Host
 

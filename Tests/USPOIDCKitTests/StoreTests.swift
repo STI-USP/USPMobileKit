@@ -1,7 +1,7 @@
 #if os(iOS)
 import AppAuth
 import XCTest
-@testable import OIDCSpike
+@testable import USPOIDCKit
 
 private final class Memory: SessionStorage {
     var data: Data?

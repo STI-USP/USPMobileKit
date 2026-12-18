@@ -1,5 +1,5 @@
 import SwiftUI
-import OIDCSpike
+import USPOIDCKit
 
 struct PilotSettings: Decodable {
     let issuer: URL
