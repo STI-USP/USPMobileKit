@@ -25,7 +25,7 @@ let extraFlags: [SwiftSetting] = {
 let package = Package(
   name: "USPMobileKit",
   platforms: [
-    .iOS(.v14),
+    .iOS(.v15),
   ],
   products: [
     // ─── Autenticação ──────────────────────────────────────────────────────────

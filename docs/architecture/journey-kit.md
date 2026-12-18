@@ -81,7 +81,7 @@ formata eventos e cria o diagnóstico sanitizado. O app fornece as chamadas de
 configuração, Analytics e Crashlytics usando os SDKs que já resolve. Essa
 composição fica na inicialização do app e é compartilhada entre suas jornadas.
 
-O manifesto mantém iOS 14 e não declara dependência do Firebase. Cada app pode
+O manifesto mantém iOS 15 e não declara dependência do Firebase. Cada app pode
 resolver sua versão do SDK e usar o deployment target correspondente. Isso
 remove o conflito entre a faixa Firebase 11 do desenho inicial e o Firebase
 12.12.1 exigido pelo Cardápio+. Consumidores de USPAuthKit e USPObservabilityKit

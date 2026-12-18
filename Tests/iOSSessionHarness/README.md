@@ -16,10 +16,7 @@ xcodebuild -project Tests/iOSSessionHarness/USPAuthSessionHarness.xcodeproj \
 ```
 
 Selecione um Simulator disponível na sua máquina; nome/UDID não é parte do
-contrato. Com SDK27, acrescente `IPHONEOS_DEPLOYMENT_TARGET=15.0` **somente à
-invocação** para validar num runtime suportado: o SDK instalado rejeita 14.0.
-Package e projeto continuam declarando iOS14. Isso não comprova compatibilidade
-runtime iOS14; use uma toolchain/SDK adequada para essa validação.
+contrato. O mínimo do pacote e do harness é iOS 15. Se houver conflito de arquiteturas no Apple Silicon, acrescente `ARCHS=arm64 ONLY_ACTIVE_ARCH=YES` à invocação. Executar em simulador mais recente não comprova execução no iOS 15.
 
 No ambiente restrito, SwiftPM requer `--disable-sandbox` e module caches em /tmp;
 comandos completos e evidência de execução estão em

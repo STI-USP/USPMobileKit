@@ -2,6 +2,8 @@
 
 Infraestrutura compartilhada para os aplicativos iOS da STI/USP.
 
+**Compatibilidade** — Esta revisão eleva o mínimo de iOS 14 para 15 em todos os produtos. O [experimento OIDC](Spikes/OIDC/README.md) tem manifesto próprio e não altera o fluxo OAuth1 do USPAuthKit.
+
 O repositório hospeda **products SPM independentes** — cada aplicativo importa somente os módulos de que precisa. A resolução SwiftPM considera as dependências declaradas pelo pacote, inclusive Firebase; somente USPJourneyKit as vincula ao target iOS.
 
 ```
@@ -56,10 +58,10 @@ OAuth1 é o provider atualmente implementado, um detalhe interno do fluxo.
 
 ### Requisitos e instalação
 
-iOS **14+ declarado**, Swift Package Manager e toolchain compatível com Swift tools
+iOS **15+ declarado**, Swift Package Manager e toolchain compatível com Swift tools
 **6.1**. O target Auth não depende de Firebase. UIKit fornece o `UIViewController` que
 apresenta o login. Há validação automatizada no Simulator iOS27 e homologação
-real do Cardápio no iPhone; runtime iOS14 ainda não tem validação registrada.
+real do Cardápio no iPhone; runtime iOS 15 ainda não tem validação registrada.
 Veja [evidências e limites](docs/modernization/validation.md).
 
 No Xcode, use **File → Add Package Dependencies** com
@@ -350,7 +352,7 @@ public protocol InstallationIDProviding: Sendable { ... }
 
 ### Requisitos
 
-- iOS 14+
+- iOS 15+
 - Sem dependências SPM externas
 - Sem Firebase ou OpenTelemetry SDK
 
@@ -473,7 +475,7 @@ As políticas de envio começam desativadas e devem ser fornecidas pelo app.
 - [Conformidade compartilhada com Android](docs/journeys/conformance.md)
 - [Plano](docs/iterations/13-journey-kit/plan.md) e [validação](docs/iterations/13-journey-kit/walkthrough.md)
 
-O pacote mantém iOS 14. Cada app seleciona a versão e os produtos Firebase
+O pacote mantém iOS 15. Cada app seleciona a versão e os produtos Firebase
 compatíveis com seu deployment target e fornece as chamadas de envio ao reporter.
 
 ---

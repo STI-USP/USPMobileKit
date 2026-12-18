@@ -1,7 +1,7 @@
 # Arquitetura implementada de autenticação
 
 Modernização de 2026-10-01 sobre `a0e523e`; domínio revisado em 2026-10-02. O target continua Objective-C/C,
-sem dependências novas, com mínimo declarado iOS14. OAuth2 não existe nesta
+sem dependências novas, com mínimo declarado iOS 15. OAuth2 não existe nesta
 implementação. A [auditoria original](../modernization/current-architecture.md)
 descreve o estado anterior; este documento descreve o código resultante.
 

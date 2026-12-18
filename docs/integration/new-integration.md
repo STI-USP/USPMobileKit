@@ -26,7 +26,7 @@ contrato, sem definir aqui qualquer mecanismo futuro.
 
 ## 2. Requisitos e evidências
 
-- iOS **14** é o mínimo declarado em `Package.swift`.
+- iOS **15** é o mínimo declarado em `Package.swift`.
 - Swift Package Manager e toolchain compatível com **Swift tools 6.1** do manifest.
 - Swift ou Objective-C; importe o módulo `USPAuthKit`.
 - UIKit: o login público recomendado recebe um `UIViewController` de apresentação.
@@ -35,7 +35,7 @@ contrato, sem definir aqui qualquer mecanismo futuro.
 O baseline documenta 64 testes Auth executados no Simulator iOS27, com deployment
 15 apenas na invocação de validação, e homologação real do Cardápio no iPhone pelo
 responsável. A versão do iOS físico não foi registrada nessa evidência. Runtime
-**iOS14 ainda não tem validação registrada**: isso é lacuna de cobertura, não
+**iOS 15 ainda não tem validação registrada**: isso é lacuna de cobertura, não
 incompatibilidade comprovada. Confirme as versões suportadas pelo seu app em
 smoke próprio. Veja [resultados e limitações](../modernization/validation.md).
 
