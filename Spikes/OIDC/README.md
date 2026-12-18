@@ -4,12 +4,14 @@ Pacote SwiftPM isolado para homologação. O produto USPAuthKit continua usando 
 
 ```swift
 let pilot = try Pilot(issuer: issuer, client: clientID, redirect: redirectURL, api: readOnlyEndpoint)
-try await pilot.login(from: presenter)
+if !pilot.hasLocalSession {
+    try await pilot.login(from: presenter)
+}
 let response = try await pilot.read()
 try pilot.logoutLocally()
 ```
 
-Em nova abertura, o inicializador tenta restaurar a sessão. Use read antes de iniciar outro login quando houver sessão. Encaminhe o retorno externo para pilot.resume(url) quando o navegador exigir. O método de saída remove a sessão local. O SSO e as credenciais no servidor podem permanecer ativos. Não use em produção.
+Em nova abertura, o inicializador tenta restaurar a sessão. A propriedade `hasLocalSession` indica somente a presença de estado local. A API pode exigir renovação. A [política de restauração](../../docs/iterations/15-secure-session/walkthrough.md) descreve migração e recuperação de falhas. Encaminhe o retorno externo para pilot.resume(url) quando o navegador exigir. O método de saída remove a sessão local. O SSO e as credenciais no servidor podem permanecer ativos. Não use em produção.
 
 ## Verificação
 

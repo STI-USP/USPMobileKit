@@ -13,4 +13,22 @@ final class VaultTests: XCTestCase {
         try vault.clear()
         XCTAssertNil(try vault.load())
     }
+
+    @MainActor func testPilotRecoversOnlyItsOwnCorruptedItem() async throws {
+        let issuer = URL(string: "https://issuer.invalid")!
+        let redirect = URL(string: "test.app:/callback")!
+        let api = URL(string: "https://api.invalid/read")!
+        let client = UUID().uuidString
+        let scope = SessionScope(issuer: issuer, client: client, redirect: redirect, api: api)
+        let vault = Vault(account: try scope.account)
+        defer { try? vault.clear() }
+        try vault.write(Data([0, 1]))
+        let other = try Pilot(issuer: issuer, client: UUID().uuidString, redirect: redirect, api: api)
+        XCTAssertFalse(other.hasLocalSession)
+        XCTAssertNotNil(try vault.load())
+        let pilot = try Pilot(issuer: issuer, client: client, redirect: redirect, api: api)
+        XCTAssertFalse(pilot.hasLocalSession)
+        XCTAssertNil(try vault.load())
+        try pilot.logoutLocally()
+    }
 }

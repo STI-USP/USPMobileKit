@@ -5,12 +5,15 @@ import UIKit
 @MainActor
 private final class AppCredentials: Credentials {
     let state: OIDAuthState
-    let vault: Vault
+    let store: SessionStore
     var current: String? { state.lastTokenResponse?.accessToken }
 
-    init(_ state: OIDAuthState, vault: Vault) {
+    private var savedResponse: OIDTokenResponse?
+
+    init(_ state: OIDAuthState, store: SessionStore, restored: Bool = false) {
         self.state = state
-        self.vault = vault
+        self.store = store
+        if restored { savedResponse = state.lastTokenResponse }
     }
 
     func fresh(force: Bool) async throws -> String {
@@ -31,10 +34,12 @@ private final class AppCredentials: Credentials {
     }
 
     func save() throws {
-        try vault.write(NSKeyedArchiver.archivedData(withRootObject: state, requiringSecureCoding: true))
+        if let savedResponse, savedResponse === state.lastTokenResponse { return }
+        try store.save(state)
+        savedResponse = state.lastTokenResponse
     }
 
-    func clear() throws { try vault.clear() }
+    func clear() throws { try store.storage.clear() }
 }
 
 private final class NoRedirect: NSObject, URLSessionTaskDelegate {
@@ -53,7 +58,7 @@ public final class Pilot {
     private let client: String
     private let redirect: URL
     private let api: URL
-    private let vault: Vault
+    private let store: SessionStore
     private var session: Session?
     private var flow: OIDExternalUserAgentSession?
     private var attempt: UUID?
@@ -74,14 +79,15 @@ public final class Pilot {
         self.client = client
         self.redirect = redirect
         self.api = api
-        vault = Vault(account: try JSONEncoder().encode([issuer.absoluteString, client,
-            redirect.absoluteString, api.absoluteString]).base64EncodedString())
-        if let data = try vault.load() {
-            guard let state = try NSKeyedUnarchiver.unarchivedObject(ofClass: OIDAuthState.self, from: data),
-                  state.isAuthorized else { throw SessionError.storage }
-            session = Session(AppCredentials(state, vault: vault))
+        let scope = SessionScope(issuer: issuer, client: client, redirect: redirect, api: api)
+        store = try SessionStore(scope: scope, storage: Vault(account: scope.account))
+        if let state = try store.restore() {
+            session = Session(AppCredentials(state, store: store, restored: true))
         }
     }
+
+    /// Indicates local state only. Access may still require a refresh.
+    public var hasLocalSession: Bool { session?.active == true }
 
     static func request(config: OIDServiceConfiguration, client: String, redirect: URL) -> OIDAuthorizationRequest {
         OIDAuthorizationRequest(configuration: config, clientId: client,
@@ -113,7 +119,7 @@ public final class Pilot {
         guard attempt == id else { throw SessionError.signedOut }
         guard state.isAuthorized, state.lastTokenResponse?.idToken != nil,
               state.refreshToken != nil else { throw SessionError.unavailable }
-        let credentials = AppCredentials(state, vault: vault)
+        let credentials = AppCredentials(state, store: store)
         try credentials.save()
         session = Session(credentials)
     }
@@ -145,7 +151,7 @@ public final class Pilot {
         flow?.cancel()
         flow = nil
         defer { session = nil }
-        if let session { try session.logout() } else { try vault.clear() }
+        if let session { try session.logout() } else { try store.storage.clear() }
     }
 }
 #endif
